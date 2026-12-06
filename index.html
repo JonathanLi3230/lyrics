@@ -67,6 +67,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.w{f
 label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
 input,select,textarea{font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px;color:var(--ink)}
 textarea{width:100%;min-height:280px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+.fillbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0 12px;padding:12px;border-radius:12px;background:var(--paper);font-size:14px}.fillbox[hidden]{display:none}.btn:disabled{opacity:.6;cursor:wait}
 .sum{min-height:1.5em;font-weight:600;color:var(--red);font-size:14px;margin:8px 0}.row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
 details{font-size:14px}summary{cursor:pointer;min-height:32px}pre{background:var(--paper);padding:12px;border-radius:10px;overflow-x:auto;font-size:13px}
 </style>
@@ -106,7 +107,21 @@ const applySize=()=>document.documentElement.style.setProperty('--zh',P.size+'px
 const strip=s=>s.replace(/\*\*/g,'').replace(/\\\*/g,'').replace(/^\*\s*(.*?)\s*\*$/,'$1').trim();
 const keyOf=l=>/jyut|粤/i.test(l)?'jp':/pin|拼/i.test(l)?'py':/swa/i.test(l)?'sw':'en';
 const NOTE=/vocab|词汇|interpret|meaning|takeaway|感悟|含义|message/i;
+function titleInto(t,o){const m=t.match(/《(.+?)》\s*(?:[—–-]+\s*(.*))?/);if(m){o.title=m[1].trim();o.artist=(m[2]||'').trim()}else{const p=t.split(/\s+[—–-]\s+/);o.title=p[0];o.artist=p[1]||''}if(/lyric|translation/i.test(o.artist))o.artist=''}
+const SECNAME=/^\s*[\[【(（]?\s*((?:(?:final|last|post-?|repeat)\s*)?(?:verse|chorus|pre-?chorus|bridge|outro|intro|hook|refrain|rap|主歌|副歌|间奏|桥段|尾声|前奏|结尾|第.段)[^\]】)）:：]*)[\]】)）]?\s*[:：]?\s*$/i;
+const isRaw=t=>!/\*\*[^*\n]+\*\*|^\s*[-•]?\s*(jyutping|pinyin|english)\s*[:：]|^\s*\|/im.test(t);
+function parseRaw(text){const o={title:'',artist:'',intro:[],sections:[],vocab:[],notes:[]};let sec=null,gap=true;
+  for(const raw of String(text).replace(/\r/g,'').split('\n')){const s=raw.trim();if(!s){gap=true;continue}
+    const h=s.match(/^(#{1,6})\s*(.*)$/);
+    if(h&&h[1].length===1){if(!o.title)titleInto(strip(h[2]),o);continue}
+    if(!o.title&&!o.sections.length&&/^《.+》/.test(s)){titleInto(s,o);continue}
+    const m=h?[0,strip(h[2])]:s.match(SECNAME);
+    if(m){sec={name:m[1].trim(),lines:[]};o.sections.push(sec);gap=false;continue}
+    if(!sec||(gap&&sec.lines.length)){sec={name:'',lines:[]};o.sections.push(sec)}
+    gap=false;sec.lines.push({zh:strip(s)})}
+  o.sections=o.sections.filter(c=>c.lines.length);let k=0;o.sections.forEach(c=>{if(!c.name)c.name='Part '+(++k)});return o}
 function parse(text){
+  if(isRaw(text))return parseRaw(text);
   const o={title:'',artist:'',intro:[],sections:[],vocab:[],notes:[]};
   let sec=null,cur=null,pend=null,mode='lyrics',note=null,tbl=null;
   const newSec=n=>{sec={name:n,lines:[]};o.sections.push(sec);cur=null;pend=null};
@@ -116,7 +131,7 @@ function parse(text){
     if(h){const lv=h[1].length,t=strip(h[2]);
       if(lv===1){mode='lyrics';tbl=null;sec=null;cur=null;pend=null;if(o.title)continue}
       else if(mode==='notes'&&lv<=2&&!NOTE.test(t)){mode='lyrics';tbl=null}
-      if(lv===1){const m=t.match(/《(.+?)》\s*(?:[—–-]+\s*(.*))?/);if(m){o.title=m[1].trim();o.artist=(m[2]||'').trim()}else{const p=t.split(/\s+[—–-]\s+/);o.title=p[0];o.artist=p[1]||''}if(/lyric|translation/i.test(o.artist))o.artist='';continue}
+      if(lv===1){titleInto(t,o);continue}
       if(mode==='notes'||NOTE.test(t)){mode='notes';tbl=null;note={h:t,text:[],sub:lv>2};o.notes.push(note);continue}
       newSec(t);continue}
     if(mode==='notes'){
@@ -138,7 +153,7 @@ function parse(text){
   const vm=new Map();o.vocab.forEach(v=>vm.set(v.w,v));o.vocab=[...vm.values()];
   const nm=new Map();o.notes.forEach(n=>{const k=n.h+'|'+n.sub;if(!nm.has(k)||n.text.length)nm.set(k,n)});o.notes=[...nm.values()];
   o.intro=[...new Set(o.intro)];return o}
-function ser(s){const o=[`# 《${s.title}》${s.artist?' — '+s.artist:''}`,''];
+function ser(s){const o=s.title?[`# 《${s.title}》${s.artist?' — '+s.artist:''}`,'']:[];
   s.intro.forEach(p=>o.push(p,''));
   s.sections.forEach(c=>{o.push('## '+(c.name||'Lyrics'),'');c.lines.forEach(l=>{if(l.adlib){o.push(`*${l.zh}*`,'');return}o.push(`**${l.zh}**`);if(l.jp)o.push('Jyutping: '+l.jp);if(l.py)o.push('Pinyin: '+l.py);if(l.sw)o.push('Swahili: '+l.sw);if(l.en)o.push('English: '+l.en);o.push('')})});
   if(s.vocab.length){o.push('## Vocabulary','','| Word | Jyutping | Pinyin | English | Also |','| - | - | - | - | - |');s.vocab.forEach(v=>o.push(`| ${v.w} | ${v.jp||''} | ${v.py||''} | ${v.en||''} | ${v.x||''} |`));o.push('')}
@@ -176,7 +191,7 @@ function renderSheet(){const el=$('#sheet'),s=state.songs.find(x=>x.id===cur);el
   const nts=s.notes.filter(x=>x.text.length);
   const notes=nts.length?`<section class="notes"><h3 class="h" id="t-notes">Meaning and notes</h3><article>${nts.map(x=>`<${x.sub?'h5':'h4'}>${esc(x.h)}</${x.sub?'h5':'h4'}>${x.text.map(p=>`<p>${esc(p)}</p>`).join('')}`).join('')}</article></section>`:'';
   el.innerHTML=`<div class="songhead"><div><p class="meta">${esc(s.artist||'Artist not set')} · ${s.lang==='yue'?'粤语 Cantonese':'普通话 Mandarin'}</p><h2>《${esc(s.title)}》</h2>${s.intro.map(p=>`<p class="intro">${esc(p)}</p>`).join('')}<div class="jump">${secs?'<button class="link" data-act="jump" data-t="t-lyrics">Lyrics</button>':''}${vocab?'<button class="link" data-act="jump" data-t="t-vocab">Vocabulary</button>':''}${notes?'<button class="link" data-act="jump" data-t="t-notes">Meaning</button>':''}</div></div><div class="acts"><button class="btn" data-act="edit">${secs?'Edit':'Paste lyrics'}</button><button class="btn warn" data-act="del">Delete</button></div></div>
-  ${secs?`<div class="tools" id="t-lyrics" role="toolbar" aria-label="Display options">${chip('zh','汉字')}${hasJp?chip('jp','Jyutping','jpc'):''}${chip('py','Pinyin','pyc')}${chip('en','English')}<span class="sep"></span>${chip('ruby','Readings over characters')}${chip('test','Test myself')}${chip('fold','Fold repeats')}<span class="sep"></span><button class="chip" data-act="size" data-d="-3" aria-label="Smaller characters">A−</button><button class="chip" data-act="size" data-d="3" aria-label="Larger characters">A+</button></div>${P.test?'<p class="intro" style="margin-top:10px">Readings and English are blurred. Tap a line to check yourself.</p>':''}${secs}`:`<div class="emptyl"><h3 class="h" style="margin:0">No lyrics yet</h3><p>Paste your study notes for this song, with each line followed by its Pinyin, Jyutping and English, and they'll show up here line by line.</p><button class="btn pri" data-act="edit">Paste lyrics</button></div>`}
+  ${secs?`<div class="tools" id="t-lyrics" role="toolbar" aria-label="Display options">${chip('zh','汉字')}${hasJp?chip('jp','Jyutping','jpc'):''}${chip('py','Pinyin','pyc')}${chip('en','English')}<span class="sep"></span>${chip('ruby','Readings over characters')}${chip('test','Test myself')}${chip('fold','Fold repeats')}<span class="sep"></span><button class="chip" data-act="size" data-d="-3" aria-label="Smaller characters">A−</button><button class="chip" data-act="size" data-d="3" aria-label="Larger characters">A+</button></div>${P.test?'<p class="intro" style="margin-top:10px">Readings and English are blurred. Tap a line to check yourself.</p>':''}${secs}`:`<div class="emptyl"><h3 class="h" style="margin:0">No lyrics yet</h3><p>Paste the Chinese lyrics and the page fills in Pinyin, Jyutping and English for you. Full study notes work too.</p><button class="btn pri" data-act="edit">Paste lyrics</button></div>`}
   ${vocab}${notes}`}
 function render(){renderList();renderSheet()}
 
@@ -189,17 +204,77 @@ async function persist(){state.saved=Date.now();try{localStorage.setItem(KEY,JSO
 /* ---------- dialogs ---------- */
 const EX=`# 《Song title》— Artist\n\n## Verse 1\n\n**我们一起唱歌**\nJyutping: ngo5 mun4 jat1 hei2 coeng3 go1\nPinyin: wǒ men yì qǐ chàng gē\nEnglish: We sing together.\n\n## Vocabulary\n\n| Chinese | Jyutping | Pinyin | English |\n| - | - | - | - |\n| 唱歌 | coeng3 go1 | chàng gē | To sing |\n\n## Overall meaning\n\nA paragraph about the song.`;
 function openDlg(h){$('#dlg').innerHTML=h;$('#ov').hidden=false;const f=$('#dlg').querySelector('textarea,input,button');if(f)f.focus()}
-function closeDlg(){$('#ov').hidden=true;editing=null}
-function summarize(){const p=parse($('#fS').value),n=p.sections.reduce((a,c)=>a+c.lines.length,0);
-  if(autoMeta){if(p.title)$('#fT').value=p.title;if(p.artist)$('#fA').value=p.artist;if(n)$('#fL').value=p.sections.some(c=>c.lines.some(l=>l.jp))?'yue':'cmn'}
-  $('#fSum').textContent=n||p.vocab.length||p.notes.length?`Found ${n} lines in ${p.sections.length} sections · ${p.vocab.length} vocabulary words · ${p.notes.filter(x=>x.text.length).length} notes`:'Nothing recognised yet — check the example below.'}
+function closeDlg(){if(busy){busy.abort();busy=null}$('#ov').hidden=true;editing=null}
+const needs=(l,lang)=>!l.adlib&&(!l.en||(CJK.test(l.zh)&&(!l.py||(lang==='yue'&&!l.jp))));
+function summarize(){const p=parse($('#fS').value),all=p.sections.flatMap(c=>c.lines),n=all.length;
+  if(autoMeta){if(p.title)$('#fT').value=p.title;if(p.artist)$('#fA').value=p.artist;if(all.some(l=>l.jp))$('#fL').value='yue';else if(all.some(l=>l.py))$('#fL').value='cmn'}
+  $('#fSum').textContent=n||p.vocab.length||p.notes.length?`Found ${n} lines in ${p.sections.length} sections · ${p.vocab.length} vocabulary words · ${p.notes.filter(x=>x.text.length).length} notes`:'Nothing recognised yet — paste the lyrics, one line per line.';
+  const k=new Set(all.filter(l=>needs(l,$('#fL').value)).map(l=>l.zh)).size,fb=$('#fillBox');
+  if(fb&&!busy){fb.hidden=!k;$('#fillMsg').textContent=k?`${k} ${k===1?'line needs':'lines need'} ${$('#fL').value==='yue'?'Jyutping, ':''}Pinyin or English.`:''}}
+
+/* ---------- fill in readings and English ---------- */
+const PYURL='https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js',JPURL='https://cdn.jsdelivr.net/npm/to-jyutping@3.1.1/dist/index.js',libs={};
+let busy=null;
+function loadLib(url,g){if(window[g])return Promise.resolve(window[g]);return libs[g]||(libs[g]=new Promise(res=>{const s=document.createElement('script');s.src=url;s.onload=()=>res(window[g]||null);s.onerror=()=>{delete libs[g];res(null)};document.head.appendChild(s);setTimeout(()=>res(window[g]||null),20000)}))}
+const str=v=>typeof v==='string'?v.trim().slice(0,500):'';
+async function askClaude(sample,uniq,draft,meta,want,signal,msg){const yue=meta.lang==='yue';
+  const list=uniq.map((z,i)=>{if(!CJK.test(z))return `${i+1}. ${z}`;const d=draft(z);return `${i+1}. ${z}`+(d.py?`    [dictionary draft — py: ${d.py}${yue&&d.jp?` | jp: ${d.jp}`:''}]`:'')}).join('\n');
+  const prompt=`You are helping a language learner study the lyrics of a ${yue?'Cantonese':'Mandarin'} song${meta.title?` called 《${meta.title}》`:''}${meta.artist?` by ${meta.artist}`:''}. The numbered lines below are the song's lines (repeats removed), in order.
+
+For every line return:
+- "py": Hanyu Pinyin with tone marks, exactly one syllable per Chinese character, separated by single spaces, lowercase, no punctuation. Use citation tones (yī, bù), not tone sandhi.${yue?`
+- "jp": Jyutping with tone numbers, exactly one syllable per Chinese character, separated by single spaces, no punctuation. Use the readings a Cantonese singer would sing (literary readings where Cantopop uses them, e.g. 里 leoi5).`:''}
+- "en": a natural, faithful English translation of the line, read in the context of the whole song.
+For a line with no Chinese characters (for example Swahili or English words), set "py"${yue?' and "jp"':''} to "" and give its English meaning in "en".
+The dictionary drafts are only a starting point and are often wrong for characters with more than one reading (e.g. 会 meaning "will" is huì / wui5, 斗争 is dòu zhēng / dau3 zang1, 不舍 is bù shě / bat1 se2). Correct them.
+${want.vocab?`Also return "vocab": 8 to 15 words or idioms from the song worth learning, each {"w": simplified Chinese, "py": pinyin with tone marks${yue?', "jp": jyutping':''}, "en": short meaning}.
+`:''}${want.meaning?`Also return "meaning": {"zh": two or three sentences in simplified Chinese on what the song is about, "en": the same in English}.
+`:''}
+Reply with JSON only, no other text, in this shape:
+{"lines":[{"i":1,"py":"",${yue?'"jp":"",':''}"en":""}]${want.vocab?',"vocab":[]':''}${want.meaning?',"meaning":{"zh":"","en":""}':''}}
+
+Lines:
+${list}`;
+  const r=await sample(prompt,{modelTier:'default',signal,onText:({text})=>{const k=(text.match(/"i"\s*:/g)||[]).length;msg.textContent=k?`Writing line ${Math.min(k,uniq.length)} of ${uniq.length}…`:'Claude is reading the song…'}});
+  const t=String(r&&r.text||''),a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw {code:'bad_reply'};
+  return JSON.parse(t.slice(a,b+1))}
+async function fill(){if(busy)return;
+  const ta=$('#fS'),msg=$('#fillMsg'),btn=$('#fillBtn'),p=parse(ta.value),lang=$('#fL').value,yue=lang==='yue';
+  const title=$('#fT').value.trim()||p.title,artist=$('#fA').value.trim()||p.artist;
+  const all=p.sections.flatMap(c=>c.lines).filter(l=>!l.adlib),uniq=[...new Set(all.filter(l=>needs(l,lang)).map(l=>l.zh))];
+  if(!uniq.length)return;
+  const s=editing&&state.songs.find(x=>x.id===editing),want={vocab:!p.vocab.length&&!(s&&s.vocab.length),meaning:!p.notes.some(x=>x.text.length)&&!(s&&s.notes.some(x=>x.text.length))};
+  busy=new AbortController();const sig=busy.signal;btn.disabled=true;ta.readOnly=true;msg.textContent='Loading dictionaries…';
+  try{
+    const [pp,tj]=await Promise.all([loadLib(PYURL,'pinyinPro'),yue?loadLib(JPURL,'ToJyutping'):null]);
+    const cache=new Map(),draft=z=>{if(!cache.has(z)){let py='',jp='';try{if(pp)py=pp.pinyin(z,{type:'array',toneSandhi:false,nonZh:'removed'}).join(' ');if(tj)jp=tj.getJyutpingList(z).filter(x=>x[1]).map(x=>x[1]).join(' ')}catch(e){}cache.set(z,{py,jp})}return cache.get(z)};
+    let sample=null,res=null,note='';
+    try{if(window.claude&&claude.use)sample=await claude.use('sample')}catch(e){}
+    if(sig.aborted)return;
+    if(sample){msg.textContent='Asking Claude…';
+      try{res=await askClaude(sample,uniq,draft,{title,artist,lang},want,sig,msg)}
+      catch(e){if(sig.aborted)return;const c=e&&e.code;note=c==='not_granted'?'Claude wasn’t allowed to answer, so':c==='rate_limited'?'Claude is busy right now (try again in a minute for English), so':'Claude’s answer couldn’t be read, so'}}
+    else note='Claude isn’t available on this copy of the page, so';
+    const by=new Map();if(res&&Array.isArray(res.lines))res.lines.forEach(x=>{const z=uniq[(Number(x&&x.i)||0)-1];if(z)by.set(z,x)});
+    let fromDict=0,noEn=0;
+    all.forEach(l=>{if(!needs(l,lang))return;const x=by.get(l.zh)||{},zh=CJK.test(l.zh);
+      if(zh&&!l.py){l.py=str(x.py);if(!l.py){l.py=draft(l.zh).py;if(l.py)fromDict++}}
+      if(zh&&yue&&!l.jp){l.jp=str(x.jp);if(!l.jp){l.jp=draft(l.zh).jp;if(l.jp)fromDict++}}
+      if(!l.en){l.en=str(x.en);if(!l.en)noEn++}});
+    if(res&&want.vocab&&Array.isArray(res.vocab))p.vocab=res.vocab.slice(0,20).map(v=>({w:str(v&&v.w),jp:yue?str(v&&v.jp):'',py:str(v&&v.py),en:str(v&&v.en),x:''})).filter(v=>v.w);
+    if(res&&want.meaning&&res.meaning){const t=[str(res.meaning.zh),str(res.meaning.en)].filter(Boolean);if(t.length)p.notes.push({h:'Overall meaning',text:t})}
+    ta.value=ser({title,artist,intro:p.intro,sections:p.sections,vocab:p.vocab,notes:p.notes});
+    busy=null;summarize();$('#fillBox').hidden=false;
+    msg.textContent=res&&!fromDict&&!noEn?'Done. Check it over, then press Save song.':note?`${note} Pinyin${yue?' and Jyutping':''} came from a dictionary and may be wrong where a character has more than one reading.${noEn?' English is still missing.':''} Check it over, then press Save song.`:`Done, but ${noEn?noEn+' lines are still missing English':'some readings came from a dictionary'}. Check it over, then press Save song.`;
+  }finally{busy=null;if(btn.isConnected){btn.disabled=false;ta.readOnly=false}}}
 function openEdit(id){editing=id;const s=id&&state.songs.find(x=>x.id===id);autoMeta=!s;const fresh=!s||!nLines(s);
-  openDlg(`<h2 id="dlgT">${!s?'Add a song':fresh?'Paste lyrics for 《'+esc(s.title)+'》':'Edit 《'+esc(s.title)+'》'}</h2><p class="hint">${s&&fresh?'The vocabulary and notes already saved for this song stay unless your paste has its own. ':''}${s&&!fresh?'Edit the text below, or clear it and paste a new version. ':''}Paste your study notes. Put each lyric line on its own bold line (<b>**…**</b>), followed by labelled readings: <b>Jyutping:</b>, <b>Pinyin:</b>, <b>English:</b>. <b>## Section</b> headings, vocabulary tables and meaning notes are picked up too. Notes like the ones you already have work as they are.</p>
+  openDlg(`<h2 id="dlgT">${!s?'Add a song':fresh?'Paste lyrics for 《'+esc(s.title)+'》':'Edit 《'+esc(s.title)+'》'}</h2><p class="hint">${s&&fresh?'The vocabulary and notes already saved for this song stay unless your paste has its own. ':''}${s&&!fresh?'Edit the text below, or clear it and paste a new version. ':''}Paste just the Chinese lyrics, one line per line, with a blank line between verses, then press <b>Fill in</b> to add Pinyin, Jyutping and English. Full study notes like the ones you already have work too.</p>
   <div class="meta3"><label>Title<input id="fT" value="${esc(s?s.title:'')}"></label><label>Artist<input id="fA" value="${esc(s?s.artist:'')}"></label><label>Language<select id="fL"><option value="yue">Cantonese</option><option value="cmn">Mandarin</option></select></label></div>
   <textarea id="fS" spellcheck="false" aria-label="Song notes" placeholder="Paste your notes here">${esc(s&&!fresh?ser(s):'')}</textarea><p id="fSum" class="sum" aria-live="polite"></p>
-  <details><summary>Example of the format</summary><pre>${esc(EX)}</pre></details>
+  <div id="fillBox" class="fillbox" hidden><button class="btn pri" id="fillBtn" data-act="fill">Fill in readings and English</button><span id="fillMsg" aria-live="polite"></span></div>
+  <details><summary>Format for full study notes</summary><pre>${esc(EX)}</pre></details>
   <div class="row">${s&&!fresh?'<button class="btn" data-act="clear" style="margin-right:auto">Clear text</button>':''}<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="save">Save song</button></div>`);
-  $('#fL').value=s?s.lang:'yue';$('#fS').focus();summarize();$('#fS').addEventListener('input',summarize);['#fT','#fA','#fL'].forEach(q=>$(q).addEventListener('input',()=>{autoMeta=false}))}
+  $('#fL').value=s?s.lang:'yue';$('#fS').focus();summarize();$('#fS').addEventListener('input',summarize);['#fT','#fA','#fL'].forEach(q=>$(q).addEventListener('input',()=>{autoMeta=false}));$('#fL').addEventListener('change',()=>{autoMeta=false;summarize()})}
 function slug(t){let b=t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'song-'+Date.now().toString(36),id=b,i=2;while(state.songs.some(s=>s.id===id))id=b+'-'+i++;return id}
 function saveSong(){const p=parse($('#fS').value),t=$('#fT').value.trim()||p.title;if(!t){$('#fSum').textContent='Give the song a title first.';return}
   let s=editing?state.songs.find(x=>x.id===editing):state.songs.find(x=>x.title===t);
@@ -220,7 +295,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   else if(a==='edit')openEdit(cur);
   else if(a==='close')closeDlg();
   else if(a==='clear'){$('#fS').value='';$('#fS').focus();summarize()}
-  else if(a==='save')saveSong();
+  else if(a==='save'){if(!busy)saveSong()}
+  else if(a==='fill')fill();
   else if(a==='del'){const s=state.songs.find(x=>x.id===cur);if(s)openDlg(`<h2 id="dlgT">Delete 《${esc(s.title)}》?</h2><p class="hint">This removes its lyrics, vocabulary and notes from your notebook.</p><div class="row"><button class="btn" data-act="close">Keep it</button><button class="btn pri" data-act="really-del">Delete</button></div>`)}
   else if(a==='really-del'){state.songs=state.songs.filter(x=>x.id!==cur);cur=state.songs[0]?state.songs[0].id:null;closeDlg();location.hash=cur||'';render();persist()}
   else if(a==='export')openDlg(`<h2 id="dlgT">Back up your notebook</h2><p class="hint">Copy this text and keep it somewhere safe. Paste it into Restore to bring everything back.</p><textarea id="bx" readonly aria-label="Backup data">${esc(JSON.stringify(state))}</textarea><div class="row"><button class="btn" data-act="close">Close</button><button class="btn pri" id="cpy" data-act="copy">Copy</button></div>`);

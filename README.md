@@ -6,7 +6,8 @@ A single-page notebook for studying Mandarin and Cantonese songs line by line: S
 
 Open `index.html` in a browser (or turn on GitHub Pages for this repo).
 
-- **+ Add a song**, or open a song and click **Paste lyrics**, then paste your study notes.
+- **+ Add a song**, or open a song and click **Paste lyrics**, then paste just the Chinese lyrics (one line per line, a blank line between verses) and press **Fill in readings and English**. Full study notes work too.
+- On claude.ai the page asks Claude for Pinyin, Jyutping, English, a vocabulary list and a short meaning summary. Opened anywhere else, it fills in Pinyin and Jyutping from dictionaries ([pinyin-pro](https://github.com/zh-lib/pinyin-pro), [to-jyutping](https://github.com/CanCLID/to-jyutping)) and leaves English blank; dictionary readings can be wrong for characters with more than one reading.
 - Toggle 汉字 / Jyutping / Pinyin / English, show readings above each character, fold repeated choruses, or blur readings with **Test myself**.
 - Vocabulary tables and meaning notes in your pasted notes are picked up automatically.
 
