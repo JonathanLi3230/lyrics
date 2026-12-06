@@ -68,6 +68,7 @@ label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
 input,select,textarea{font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px;color:var(--ink)}
 textarea{width:100%;min-height:280px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
 .reach{margin:0 0 14px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--red);font-size:15px}.reach[hidden]{display:none}.reach a,.status a{color:var(--red);font-weight:600}
+.manual{flex-basis:100%;border-top:1px solid var(--line);padding-top:10px}.manual[hidden]{display:none}.manual p{margin:0 0 8px}textarea.small{min-height:110px;margin-top:8px}textarea[hidden]{display:none}
 .fillbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0 12px;padding:12px;border-radius:12px;background:var(--paper);font-size:14px}.fillbox[hidden]{display:none}.btn:disabled{opacity:.6;cursor:wait}
 .sum{min-height:1.5em;font-weight:600;color:var(--red);font-size:14px;margin:8px 0}.row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
 details{font-size:14px}summary{cursor:pointer;min-height:32px}pre{background:var(--paper);padding:12px;border-radius:10px;overflow-x:auto;font-size:13px}
@@ -103,7 +104,7 @@ setStatus('Saved in this browser');
 const HOME='https://claude.ai/artifact/NSgPv6dPuhU4qNyo9e5nVo';
 let reach='checking';
 const tabLink=t=>`<a href="${HOME}" target="_blank" rel="noopener">${t}</a>`;
-function showReach(){const s=$('#status');if(reach==='none')s.innerHTML=`Saved in this browser only. ${tabLink('Open the notebook in its own tab')} to save to the page and fill in English.`;const n=$('#reachNote');if(n)n.hidden=reach!=='none'}
+function showReach(){const s=$('#status');if(reach==='none')s.innerHTML=`Saved in this browser only. ${tabLink('Open the notebook in its own tab')} to save to the page and fill in English.`;const n=$('#reachNote');if(n)n.hidden=reach!=='none';const b=$('#fillBtn');if(b&&reach==='none')b.textContent='Add dictionary Pinyin and Jyutping';if(reach==='none')showManual(true)}
 if(window.claude&&claude.use){claude.use('artifact').then(a=>{if(a){store=a;setStatus('Changes are saved to this page')}}).catch(()=>{});
   claude.use('sample').then(s=>{reach=s?'ok':'none';showReach()}).catch(()=>{reach='none';showReach()})}
 else reach='none';
@@ -116,13 +117,15 @@ const strip=s=>s.replace(/\*\*/g,'').replace(/\\\*/g,'').replace(/^\*\s*(.*?)\s*
 const keyOf=l=>/jyut|粤/i.test(l)?'jp':/pin|拼/i.test(l)?'py':/swa/i.test(l)?'sw':'en';
 const NOTE=/vocab|词汇|interpret|meaning|takeaway|感悟|含义|message/i;
 function titleInto(t,o){const m=t.match(/《(.+?)》\s*(?:[—–-]+\s*(.*))?/);if(m){o.title=m[1].trim();o.artist=(m[2]||'').trim()}else{const p=t.split(/\s+[—–-]\s+/);o.title=p[0];o.artist=p[1]||''}if(/lyric|translation/i.test(o.artist))o.artist=''}
+function headLine(t,o,early){const m=t.match(/^(.*?)《(.+?)》(.*)$/);if(!m||!(/歌词|lyrics/i.test(t)||(early&&!m[1].trim())))return false;
+  if(!o.title){o.title=m[2].trim();const a=m[1].trim()||((m[3].match(/^\s*[—–-]+\s*(.+)$/)||[])[1]||'');if(!o.artist)o.artist=a.replace(/[（(].*$/,'').replace(/歌词|lyrics/ig,'').replace(/[:：\s—–-]+$/,'').trim()}return true}
 const SECNAME=/^\s*[\[【(（]?\s*((?:(?:final|last|post-?|repeat)\s*)?(?:verse|chorus|pre-?chorus|bridge|outro|intro|hook|refrain|rap|主歌|副歌|间奏|桥段|尾声|前奏|结尾|第.段)[^\]】)）:：]*)[\]】)）]?\s*[:：]?\s*$/i;
 const isRaw=t=>!/\*\*[^*\n]+\*\*|^\s*[-•]?\s*(jyutping|pinyin|english)\s*[:：]|^\s*\|/im.test(t);
 function parseRaw(text){const o={title:'',artist:'',intro:[],sections:[],vocab:[],notes:[]};let sec=null,gap=true;
   for(const raw of String(text).replace(/\r/g,'').split('\n')){const s=raw.trim();if(!s){gap=true;continue}
     const h=s.match(/^(#{1,6})\s*(.*)$/);
     if(h&&h[1].length===1){if(!o.title)titleInto(strip(h[2]),o);continue}
-    if(!o.title&&!o.sections.length&&/^《.+》/.test(s)){titleInto(s,o);continue}
+    if(headLine(strip(s),o,!o.title&&!o.sections.length))continue;
     const m=h?[0,strip(h[2])]:s.match(SECNAME);
     if(m){sec={name:m[1].trim(),lines:[]};o.sections.push(sec);gap=false;continue}
     if(!sec||(gap&&sec.lines.length)){sec={name:'',lines:[]};o.sections.push(sec)}
@@ -150,6 +153,7 @@ function parse(text){
       tbl=null;note.text.push(strip(s));continue}
     const t=s.replace(/^[-•]\s+/,'');
     const bold=t.match(/^\*\*([^*]+)\*\*$/);
+    if(bold&&headLine(bold[1].trim(),o,!o.title&&!o.sections.length))continue;
     if(bold&&!/^(jyutping|pinyin|english|swahili)\b/i.test(bold[1])){if(!sec)newSec('');cur={zh:bold[1].replace(/^\d+[.、]\s*/,'').trim()};sec.lines.push(cur);continue}
     const p=strip(t),lab=p.match(/^(jyutping|pinyin|english|swahili|粤拼|拼音|英文)\s*[:：]?\s*(.*)$/i);
     if(lab){const k=keyOf(lab[1]);if(lab[2]){if(cur)cur[k]=lab[2];pend=null}else pend=k;continue}
@@ -257,54 +261,94 @@ Reply with JSON only, no other text:
 {${want.vocab?'"vocab":[]':''}${want.vocab&&want.meaning?',':''}${want.meaning?'"meaning":{"zh":"","en":""}':''}}`;
   const r=await sample(prompt,{modelTier:'default',signal});return readJSON(r&&r.text)||{}}
 const BATCH=10;
-async function fill(){if(busy)return;
-  const ta=$('#fS'),msg=$('#fillMsg'),btn=$('#fillBtn'),why=$('#fillWhy'),p=parse(ta.value),lang=$('#fL').value,yue=lang==='yue';
-  const title=$('#fT').value.trim()||p.title,artist=$('#fA').value.trim()||p.artist,meta={title,artist,lang};
+function songCtx(){const ta=$('#fS'),p=parse(ta.value),lang=$('#fL').value,yue=lang==='yue';
+  const title=$('#fT').value.trim()||p.title,artist=$('#fA').value.trim()||p.artist;
   const all=p.sections.flatMap(c=>c.lines).filter(l=>!l.adlib),uniq=[...new Set(all.filter(l=>needs(l,lang)).map(l=>l.zh))];
-  if(!uniq.length)return;
   const s=editing&&state.songs.find(x=>x.id===editing),want={vocab:!p.vocab.length&&!(s&&s.vocab.length),meaning:!p.notes.some(x=>x.text.length)&&!(s&&s.notes.some(x=>x.text.length))};
-  busy=new AbortController();const sig=busy.signal;btn.disabled=true;ta.readOnly=true;why.hidden=true;msg.textContent='Loading dictionaries…';
+  return {ta,p,lang,yue,meta:{title,artist,lang},all,uniq,want}}
+async function dictFn(yue){const [pp,tj]=await Promise.all([loadLib(PYURL,'pinyinPro'),yue?loadLib(JPURL,'ToJyutping'):null]);
+  const cache=new Map();return z=>{if(!cache.has(z)){let py='',jp='';try{if(pp)py=pp.pinyin(z,{type:'array',toneSandhi:false,nonZh:'removed'}).join(' ');if(tj)jp=tj.getJyutpingList(z).filter(x=>x[1]).map(x=>x[1]).join(' ')}catch(e){}cache.set(z,{py,jp})}return cache.get(z)}}
+/* Puts answers (by: line text -> {en,py,jp}) and dictionary readings into the song, rewrites the box. Returns how many distinct lines still lack English. */
+function mergeInto(c,by,extras,draft){const {p,lang,yue,meta,all,want}=c;
+  all.forEach(l=>{const x=by.get(l.zh),zh=CJK.test(l.zh);if(!needs(l,lang)&&!x)return;const d=zh?draft(l.zh):{py:'',jp:''};
+    if(zh&&(!l.py||(x&&str(x.py)&&l.py===d.py)))l.py=str(x&&x.py)||l.py||d.py;
+    if(zh&&yue&&(!l.jp||(x&&str(x.jp)&&l.jp===d.jp)))l.jp=str(x&&x.jp)||l.jp||d.jp;
+    if(!l.en)l.en=str(x&&x.en)});
+  if(want.vocab&&extras&&Array.isArray(extras.vocab)){const v=extras.vocab.slice(0,20).map(v=>({w:str(v&&v.w),jp:yue?str(v&&v.jp):'',py:str(v&&v.py),en:str(v&&v.en),x:''})).filter(v=>v.w);if(v.length)p.vocab=v}
+  if(want.meaning&&extras&&extras.meaning){const t=[str(extras.meaning.zh),str(extras.meaning.en)].filter(Boolean);if(t.length)p.notes.push({h:'Overall meaning',text:t})}
+  c.ta.value=ser({title:meta.title,artist:meta.artist,intro:p.intro,sections:p.sections,vocab:p.vocab,notes:p.notes});
+  return new Set(all.filter(l=>!l.en).map(l=>l.zh)).size}
+function showManual(on){const m=$('#manual');if(m)m.hidden=!on}
+async function fill(){if(busy)return;
+  const c=songCtx(),msg=$('#fillMsg'),btn=$('#fillBtn'),why=$('#fillWhy'),yue=c.yue;
+  if(!c.uniq.length)return;
+  busy=new AbortController();const sig=busy.signal;btn.disabled=true;c.ta.readOnly=true;why.hidden=true;msg.textContent='Loading dictionaries…';
   try{
-    const [pp,tj]=await Promise.all([loadLib(PYURL,'pinyinPro'),yue?loadLib(JPURL,'ToJyutping'):null]);
-    const cache=new Map(),draft=z=>{if(!cache.has(z)){let py='',jp='';try{if(pp)py=pp.pinyin(z,{type:'array',toneSandhi:false,nonZh:'removed'}).join(' ');if(tj)jp=tj.getJyutpingList(z).filter(x=>x[1]).map(x=>x[1]).join(' ')}catch(e){}cache.set(z,{py,jp})}return cache.get(z)};
+    const draft=await dictFn(yue);if(sig.aborted)return;
     let sample=null,problem='',detail='';const by=new Map();
-    msg.textContent='Connecting to Claude…';
-    try{if(window.claude&&claude.use)sample=await claude.use('sample')}catch(e){detail=String(e&&e.message||e)}
+    if(reach!=='none'){msg.textContent='Connecting to Claude…';try{if(window.claude&&claude.use)sample=await claude.use('sample')}catch(e){detail=String(e&&e.message||e)}}
     if(sig.aborted)return;
-    if(!sample){reach='none';showReach()}
-    if(!sample)problem=window.claude?'This view of the page can’t reach Claude. Open the notebook from its claude.ai link and try again.':'Claude isn’t available on this copy of the page (it only works on claude.ai).';
-    else for(let start=0;start<uniq.length;start+=BATCH){
-      const batch=uniq.slice(start,start+BATCH),end=start+batch.length;
-      msg.textContent=`Asking Claude about lines ${start+1}–${end} of ${uniq.length}…`;
-      try{const r=await askLines(sample,batch,start,draft,meta,sig,({text})=>{const k=(text.match(/"i"\s*:/g)||[]).length;msg.textContent=`Claude is writing line ${Math.min(start+Math.max(k,1),end)} of ${uniq.length}…`});
-        let got=0;r.lines.forEach(x=>{const z=uniq[(Number(x&&x.i)||0)-1];if(z&&str(x.en)){by.set(z,x);got++}});
+    if(!sample){reach='none';showReach();problem='This view can’t reach Claude, so the readings came from a dictionary.'}
+    else for(let start=0;start<c.uniq.length;start+=BATCH){
+      const batch=c.uniq.slice(start,start+BATCH),end=start+batch.length;
+      msg.textContent=`Asking Claude about lines ${start+1}–${end} of ${c.uniq.length}…`;
+      try{const r=await askLines(sample,batch,start,draft,c.meta,sig,({text})=>{const k=(text.match(/"i"\s*:/g)||[]).length;msg.textContent=`Claude is writing line ${Math.min(start+Math.max(k,1),end)} of ${c.uniq.length}…`});
+        let got=0;r.lines.forEach(x=>{const z=c.uniq[(Number(x&&x.i)||0)-1];if(z&&str(x&&x.en)){by.set(z,x);got++}});
         if(got<batch.length&&!problem){problem=r.truncated?'Claude’s answer was cut off before every line was done.':got?'Claude skipped some lines.':'Claude replied, but not in the format the page expects.';detail=r.text.slice(0,400)}}
-      catch(e){if(sig.aborted)return;const c=e&&e.code;detail=[c,e&&e.message].filter(Boolean).join(': ')||String(e);
-        problem=c==='not_granted'?'The page wasn’t given permission to use Claude.':c==='rate_limited'?'Claude is busy right now. Wait a minute, then press Fill in again.':'Claude couldn’t answer.';
-        if(c==='not_granted'||c==='rate_limited')break}}
+      catch(e){if(sig.aborted)return;const code=e&&e.code;detail=[code,e&&e.message].filter(Boolean).join(': ')||String(e);
+        problem=code==='not_granted'?'The page wasn’t given permission to use Claude.':code==='rate_limited'?'Claude is busy right now. Wait a minute, then press Fill in again.':'Claude couldn’t answer.';
+        if(code==='not_granted'||code==='rate_limited')break}}
     let extras={};
-    if(sample&&by.size&&(want.vocab||want.meaning)){msg.textContent='Picking out vocabulary…';try{extras=await askExtras(sample,uniq,meta,want,sig)}catch(e){if(sig.aborted)return}}
-    let noEn=0;
-    all.forEach(l=>{const x=by.get(l.zh),zh=CJK.test(l.zh);if(!needs(l,lang)&&!x)return;const d=zh?draft(l.zh):{py:'',jp:''};
-      if(zh&&(!l.py||(x&&l.py===d.py)))l.py=str(x&&x.py)||l.py||d.py;
-      if(zh&&yue&&(!l.jp||(x&&l.jp===d.jp)))l.jp=str(x&&x.jp)||l.jp||d.jp;
-      if(!l.en)l.en=str(x&&x.en);if(!l.en)noEn++});
-    if(want.vocab&&Array.isArray(extras.vocab))p.vocab=extras.vocab.slice(0,20).map(v=>({w:str(v&&v.w),jp:yue?str(v&&v.jp):'',py:str(v&&v.py),en:str(v&&v.en),x:''})).filter(v=>v.w);
-    if(want.meaning&&extras.meaning){const t=[str(extras.meaning.zh),str(extras.meaning.en)].filter(Boolean);if(t.length)p.notes.push({h:'Overall meaning',text:t})}
-    ta.value=ser({title,artist,intro:p.intro,sections:p.sections,vocab:p.vocab,notes:p.notes});
+    if(sample&&by.size&&(c.want.vocab||c.want.meaning)){msg.textContent='Picking out vocabulary…';try{extras=await askExtras(sample,c.uniq,c.meta,c.want,sig)}catch(e){if(sig.aborted)return}}
+    const left=mergeInto(c,by,extras,draft);
     busy=null;summarize();$('#fillBox').hidden=false;
-    const n=new Set(all.filter(l=>!l.en).map(l=>l.zh)).size;
-    if(!noEn)msg.textContent='Done. Check it over, then press Save song.';
-    else{msg.textContent=`${problem||'Claude didn’t give English for some lines.'} ${n} ${n===1?'line is':'lines are'} still missing English${by.size?'':`, and Pinyin${yue?'/Jyutping':''} came from a dictionary, which can be wrong where a character has more than one reading`}. Press Fill in again to retry just those.`;
-      if(detail){why.hidden=false;why.querySelector('pre').textContent=detail}}
-  }finally{busy=null;if(btn.isConnected){btn.disabled=false;ta.readOnly=false}}}
+    if(!left){msg.textContent='Done. Check it over, then press Save song.';showManual(false)}
+    else{msg.textContent=sample?`${problem||'Claude didn’t give English for some lines.'} ${left} ${left===1?'line is':'lines are'} still missing English. Press Fill in again to retry, or use the steps below.`:`Added dictionary Pinyin${yue?' and Jyutping':''} (they can be wrong where a character has more than one reading). For English, use the steps below.`;
+      showManual(true);if(detail){why.hidden=false;why.querySelector('pre').textContent=detail}}
+  }finally{busy=null;if(btn.isConnected){btn.disabled=false;c.ta.readOnly=false}}}
+/* ---------- manual route: copy a request into any AI chat, paste the reply back ---------- */
+function chatPrompt(uniq,meta,want){const yue=meta.lang==='yue';
+  return `${songIntro(meta)} Help me study it. Below are its lines, numbered (repeats removed).
+
+For every line give:
+- "en": a natural, faithful English translation of the line.
+- "py": Hanyu Pinyin with tone marks, exactly one syllable per Chinese character, separated by single spaces, lowercase, no punctuation, citation tones (yī, bù).${yue?`
+- "jp": Jyutping with tone numbers, exactly one syllable per Chinese character, separated by single spaces, no punctuation, using the readings a Cantonese singer would sing (e.g. 里 leoi5, 会 meaning "will" wui5).`:''}
+For a line with no Chinese characters (e.g. Swahili or English words), set "py"${yue?' and "jp"':''} to "" and give its English meaning in "en".
+${want.vocab?`Also give "vocab": 8 to 15 words or idioms from the song worth learning, each {"w": simplified Chinese, "py": pinyin${yue?', "jp": jyutping':''}, "en": short meaning}.
+`:''}${want.meaning?`Also give "meaning": {"zh": two or three sentences in simplified Chinese on what the song is about, "en": the same in English}.
+`:''}
+Reply with only this JSON in one code block, keeping my line numbers:
+{"lines":[{"i":1,"en":"","py":""${yue?',"jp":""':''}}]${want.vocab?',"vocab":[]':''}${want.meaning?',"meaning":{"zh":"","en":""}':''}}
+
+Lines:
+${uniq.map((z,i)=>`${i+1}. ${z}`).join('\n')}`}
+let pending=null;
+function copyReq(){const c=songCtx(),rm=$('#replyMsg'),rq=$('#reqText');
+  const need=[...new Set(c.all.filter(l=>!l.en).map(l=>l.zh))];
+  if(!need.length){rm.textContent='Every line already has English.';return}
+  pending={uniq:need,text:c.ta.value};rq.value=chatPrompt(need,c.meta,c.want);rq.hidden=false;
+  rq.focus();rq.select();rm.textContent=`The request for ${need.length} lines is in the box above and selected. Copy it (Ctrl/⌘+C), paste it into a chat with Claude or another assistant, then paste the whole reply below.`;
+  try{navigator.clipboard.writeText(rq.value).then(()=>{rm.textContent=`Copied a request for ${need.length} lines. Paste it into a chat with Claude or another assistant, then paste the whole reply below.`},()=>{})}catch(e){}}
+async function useReply(){const rm=$('#replyMsg'),raw=$('#replyText').value;if(!raw.trim()){rm.textContent='Paste the chat’s reply first.';return}
+  const c=songCtx(),uniq=pending&&pending.text===c.ta.value?pending.uniq:[...new Set(c.all.filter(l=>!l.en).map(l=>l.zh))];
+  const by=new Map();readLines(raw).forEach(x=>{const z=uniq[(Number(x&&x.i)||0)-1];if(z&&str(x&&x.en))by.set(z,x)});
+  if(!by.size){rm.textContent='Couldn’t find any lines in that reply. Copy the chat’s whole answer, including the part in { }, and paste it again.';return}
+  rm.textContent='Adding…';const draft=await dictFn(c.yue);
+  const left=mergeInto(c,by,readJSON(raw)||{},draft);pending=null;$('#replyText').value='';$('#reqText').hidden=true;summarize();$('#fillBox').hidden=false;
+  rm.textContent=left?`Added English for ${by.size} lines. ${left} still ${left===1?'needs':'need'} it: press Copy request again for just those.`:`Added English for ${by.size} lines. Check it over, then press Save song.`;
+  $('#fillMsg').textContent=left?'':'All lines have English now.'}
 
 function openEdit(id){editing=id;const s=id&&state.songs.find(x=>x.id===id);autoMeta=!s;const fresh=!s||!nLines(s);
   openDlg(`<h2 id="dlgT">${!s?'Add a song':fresh?'Paste lyrics for 《'+esc(s.title)+'》':'Edit 《'+esc(s.title)+'》'}</h2><p class="hint">${s&&fresh?'The vocabulary and notes already saved for this song stay unless your paste has its own. ':''}${s&&!fresh?'Edit the text below, or clear it and paste a new version. ':''}Paste just the Chinese lyrics, one line per line, with a blank line between verses, then press <b>Fill in</b> to add Pinyin, Jyutping and English. Full study notes like the ones you already have work too.</p>
-  <p id="reachNote" class="reach" ${reach==='none'?'':'hidden'}>This view of the notebook can’t reach Claude, so <b>Fill in</b> can only add dictionary Pinyin and Jyutping here, with no English. ${tabLink('Open the notebook in its own tab')} to get English and better readings.</p>
+  <p id="reachNote" class="reach" ${reach==='none'?'':'hidden'}>This view of the notebook can’t reach Claude by itself. You can still get English with the copy-and-paste steps below, or ${tabLink('open the notebook in its own tab')} and try Fill in there.</p>
   <div class="meta3"><label>Title<input id="fT" value="${esc(s?s.title:'')}"></label><label>Artist<input id="fA" value="${esc(s?s.artist:'')}"></label><label>Language<select id="fL"><option value="yue">Cantonese</option><option value="cmn">Mandarin</option></select></label></div>
   <textarea id="fS" spellcheck="false" aria-label="Song notes" placeholder="Paste your notes here">${esc(s&&!fresh?ser(s):'')}</textarea><p id="fSum" class="sum" aria-live="polite"></p>
-  <div id="fillBox" class="fillbox" hidden><button class="btn pri" id="fillBtn" data-act="fill">Fill in readings and English</button><span id="fillMsg" aria-live="polite"></span><details id="fillWhy" hidden style="flex-basis:100%"><summary>What went wrong (details)</summary><pre></pre></details></div>
+  <div id="fillBox" class="fillbox" hidden><button class="btn pri" id="fillBtn" data-act="fill">${reach==='none'?'Add dictionary Pinyin and Jyutping':'Fill in readings and English'}</button><span id="fillMsg" aria-live="polite"></span><details id="fillWhy" hidden style="flex-basis:100%"><summary>What went wrong (details)</summary><pre></pre></details>
+  <div id="manual" class="manual" ${reach==='none'?'':'hidden'}><p><b>Get English through any AI chat:</b> 1. Copy the request. 2. Paste it into a chat with Claude or another assistant. 3. Paste the chat’s whole reply here and press Add the reply.</p>
+  <button class="btn" data-act="copyreq">Copy request</button><textarea id="reqText" class="small" readonly hidden aria-label="Request to paste into a chat"></textarea>
+  <textarea id="replyText" class="small" spellcheck="false" placeholder="Paste the chat’s reply here" aria-label="Chat reply"></textarea>
+  <div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn pri" data-act="usereply">Add the reply</button></div><p id="replyMsg" class="sum" aria-live="polite"></p></div></div>
   <details><summary>Format for full study notes</summary><pre>${esc(EX)}</pre></details>
   <div class="row">${s&&!fresh?'<button class="btn" data-act="clear" style="margin-right:auto">Clear text</button>':''}<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="save">Save song</button></div>`);
   $('#fL').value=s?s.lang:'yue';$('#fS').focus();summarize();$('#fS').addEventListener('input',summarize);['#fT','#fA','#fL'].forEach(q=>$(q).addEventListener('input',()=>{autoMeta=false}));$('#fL').addEventListener('change',()=>{autoMeta=false;summarize()})}
@@ -330,6 +374,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   else if(a==='clear'){$('#fS').value='';$('#fS').focus();summarize()}
   else if(a==='save'){if(!busy)saveSong()}
   else if(a==='fill')fill();
+  else if(a==='copyreq')copyReq();
+  else if(a==='usereply')useReply();
   else if(a==='del'){const s=state.songs.find(x=>x.id===cur);if(s)openDlg(`<h2 id="dlgT">Delete 《${esc(s.title)}》?</h2><p class="hint">This removes its lyrics, vocabulary and notes from your notebook.</p><div class="row"><button class="btn" data-act="close">Keep it</button><button class="btn pri" data-act="really-del">Delete</button></div>`)}
   else if(a==='really-del'){state.songs=state.songs.filter(x=>x.id!==cur);cur=state.songs[0]?state.songs[0].id:null;closeDlg();location.hash=cur||'';render();persist()}
   else if(a==='export')openDlg(`<h2 id="dlgT">Back up your notebook</h2><p class="hint">Copy this text and keep it somewhere safe. Paste it into Restore to bring everything back.</p><textarea id="bx" readonly aria-label="Backup data">${esc(JSON.stringify(state))}</textarea><div class="row"><button class="btn" data-act="close">Close</button><button class="btn pri" id="cpy" data-act="copy">Copy</button></div>`);
