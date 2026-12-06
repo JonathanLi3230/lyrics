@@ -67,6 +67,7 @@ td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.w{f
 label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
 input,select,textarea{font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px;color:var(--ink)}
 textarea{width:100%;min-height:280px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+.reach{margin:0 0 14px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--red);font-size:15px}.reach[hidden]{display:none}.reach a,.status a{color:var(--red);font-weight:600}
 .fillbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:4px 0 12px;padding:12px;border-radius:12px;background:var(--paper);font-size:14px}.fillbox[hidden]{display:none}.btn:disabled{opacity:.6;cursor:wait}
 .sum{min-height:1.5em;font-weight:600;color:var(--red);font-size:14px;margin:8px 0}.row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
 details{font-size:14px}summary{cursor:pointer;min-height:32px}pre{background:var(--paper);padding:12px;border-radius:10px;overflow-x:auto;font-size:13px}
@@ -99,7 +100,14 @@ try{Object.assign(P,JSON.parse(localStorage.getItem(PKEY)||'{}'))}catch(e){}
 let store=null,cur=null,editing=null,autoMeta=true;const openSec=new Set();
 const setStatus=t=>{$('#status').textContent=t};
 setStatus('Saved in this browser');
-if(window.claude&&claude.use)claude.use('artifact').then(a=>{if(a){store=a;setStatus('Changes are saved to this page')}}).catch(()=>{});
+const HOME='https://claude.ai/artifact/NSgPv6dPuhU4qNyo9e5nVo';
+let reach='checking';
+const tabLink=t=>`<a href="${HOME}" target="_blank" rel="noopener">${t}</a>`;
+function showReach(){const s=$('#status');if(reach==='none')s.innerHTML=`Saved in this browser only. ${tabLink('Open the notebook in its own tab')} to save to the page and fill in English.`;const n=$('#reachNote');if(n)n.hidden=reach!=='none'}
+if(window.claude&&claude.use){claude.use('artifact').then(a=>{if(a){store=a;setStatus('Changes are saved to this page')}}).catch(()=>{});
+  claude.use('sample').then(s=>{reach=s?'ok':'none';showReach()}).catch(()=>{reach='none';showReach()})}
+else reach='none';
+setTimeout(showReach,0);
 const savePrefs=()=>{try{localStorage.setItem(PKEY,JSON.stringify(P))}catch(e){}};
 const applySize=()=>document.documentElement.style.setProperty('--zh',P.size+'px');
 
@@ -263,6 +271,7 @@ async function fill(){if(busy)return;
     msg.textContent='Connecting to Claude…';
     try{if(window.claude&&claude.use)sample=await claude.use('sample')}catch(e){detail=String(e&&e.message||e)}
     if(sig.aborted)return;
+    if(!sample){reach='none';showReach()}
     if(!sample)problem=window.claude?'This view of the page can’t reach Claude. Open the notebook from its claude.ai link and try again.':'Claude isn’t available on this copy of the page (it only works on claude.ai).';
     else for(let start=0;start<uniq.length;start+=BATCH){
       const batch=uniq.slice(start,start+BATCH),end=start+batch.length;
@@ -292,6 +301,7 @@ async function fill(){if(busy)return;
 
 function openEdit(id){editing=id;const s=id&&state.songs.find(x=>x.id===id);autoMeta=!s;const fresh=!s||!nLines(s);
   openDlg(`<h2 id="dlgT">${!s?'Add a song':fresh?'Paste lyrics for 《'+esc(s.title)+'》':'Edit 《'+esc(s.title)+'》'}</h2><p class="hint">${s&&fresh?'The vocabulary and notes already saved for this song stay unless your paste has its own. ':''}${s&&!fresh?'Edit the text below, or clear it and paste a new version. ':''}Paste just the Chinese lyrics, one line per line, with a blank line between verses, then press <b>Fill in</b> to add Pinyin, Jyutping and English. Full study notes like the ones you already have work too.</p>
+  <p id="reachNote" class="reach" ${reach==='none'?'':'hidden'}>This view of the notebook can’t reach Claude, so <b>Fill in</b> can only add dictionary Pinyin and Jyutping here, with no English. ${tabLink('Open the notebook in its own tab')} to get English and better readings.</p>
   <div class="meta3"><label>Title<input id="fT" value="${esc(s?s.title:'')}"></label><label>Artist<input id="fA" value="${esc(s?s.artist:'')}"></label><label>Language<select id="fL"><option value="yue">Cantonese</option><option value="cmn">Mandarin</option></select></label></div>
   <textarea id="fS" spellcheck="false" aria-label="Song notes" placeholder="Paste your notes here">${esc(s&&!fresh?ser(s):'')}</textarea><p id="fSum" class="sum" aria-live="polite"></p>
   <div id="fillBox" class="fillbox" hidden><button class="btn pri" id="fillBtn" data-act="fill">Fill in readings and English</button><span id="fillMsg" aria-live="polite"></span><details id="fillWhy" hidden style="flex-basis:100%"><summary>What went wrong (details)</summary><pre></pre></details></div>
