@@ -114,7 +114,9 @@ function parse(text){
     const s=raw.trim();if(!s)continue;
     const h=s.match(/^(#{1,6})\s*(.*)$/);
     if(h){const lv=h[1].length,t=strip(h[2]);
-      if(lv===1&&!o.title&&mode==='lyrics'){const m=t.match(/《(.+?)》\s*(?:[—–-]+\s*(.*))?/);if(m){o.title=m[1].trim();o.artist=(m[2]||'').trim()}else{const p=t.split(/\s+[—–-]\s+/);o.title=p[0];o.artist=p[1]||''}if(/lyric|translation/i.test(o.artist))o.artist='';continue}
+      if(lv===1){mode='lyrics';tbl=null;sec=null;cur=null;pend=null;if(o.title)continue}
+      else if(mode==='notes'&&lv<=2&&!NOTE.test(t)){mode='lyrics';tbl=null}
+      if(lv===1){const m=t.match(/《(.+?)》\s*(?:[—–-]+\s*(.*))?/);if(m){o.title=m[1].trim();o.artist=(m[2]||'').trim()}else{const p=t.split(/\s+[—–-]\s+/);o.title=p[0];o.artist=p[1]||''}if(/lyric|translation/i.test(o.artist))o.artist='';continue}
       if(mode==='notes'||NOTE.test(t)){mode='notes';tbl=null;note={h:t,text:[],sub:lv>2};o.notes.push(note);continue}
       newSec(t);continue}
     if(mode==='notes'){
@@ -132,7 +134,10 @@ function parse(text){
     if(/^\*[^*].*\*$/.test(t)&&o.sections.length){if(cur&&!cur.en)cur.en=p;else sec.lines.push({zh:p,adlib:true});continue}
     if(!o.sections.length&&!/^(below|of course|here are|i have|i'll|i will)\b/i.test(p))o.intro.push(p);
   }
-  o.sections=o.sections.filter(c=>c.lines.length);return o}
+  o.sections=o.sections.filter(c=>c.lines.length);
+  const vm=new Map();o.vocab.forEach(v=>vm.set(v.w,v));o.vocab=[...vm.values()];
+  const nm=new Map();o.notes.forEach(n=>{const k=n.h+'|'+n.sub;if(!nm.has(k)||n.text.length)nm.set(k,n)});o.notes=[...nm.values()];
+  o.intro=[...new Set(o.intro)];return o}
 function ser(s){const o=[`# 《${s.title}》${s.artist?' — '+s.artist:''}`,''];
   s.intro.forEach(p=>o.push(p,''));
   s.sections.forEach(c=>{o.push('## '+(c.name||'Lyrics'),'');c.lines.forEach(l=>{if(l.adlib){o.push(`*${l.zh}*`,'');return}o.push(`**${l.zh}**`);if(l.jp)o.push('Jyutping: '+l.jp);if(l.py)o.push('Pinyin: '+l.py);if(l.sw)o.push('Swahili: '+l.sw);if(l.en)o.push('English: '+l.en);o.push('')})});
@@ -188,13 +193,13 @@ function closeDlg(){$('#ov').hidden=true;editing=null}
 function summarize(){const p=parse($('#fS').value),n=p.sections.reduce((a,c)=>a+c.lines.length,0);
   if(autoMeta){if(p.title)$('#fT').value=p.title;if(p.artist)$('#fA').value=p.artist;if(n)$('#fL').value=p.sections.some(c=>c.lines.some(l=>l.jp))?'yue':'cmn'}
   $('#fSum').textContent=n||p.vocab.length||p.notes.length?`Found ${n} lines in ${p.sections.length} sections · ${p.vocab.length} vocabulary words · ${p.notes.filter(x=>x.text.length).length} notes`:'Nothing recognised yet — check the example below.'}
-function openEdit(id){editing=id;const s=id&&state.songs.find(x=>x.id===id);autoMeta=!s;
-  openDlg(`<h2 id="dlgT">${s?'Edit 《'+esc(s.title)+'》':'Add a song'}</h2><p class="hint">Paste your study notes. Put each lyric line on its own bold line (<b>**…**</b>), followed by labelled readings: <b>Jyutping:</b>, <b>Pinyin:</b>, <b>English:</b>. <b>## Section</b> headings, vocabulary tables and meaning notes are picked up too. Notes like the ones you already have work as they are.</p>
+function openEdit(id){editing=id;const s=id&&state.songs.find(x=>x.id===id);autoMeta=!s;const fresh=!s||!nLines(s);
+  openDlg(`<h2 id="dlgT">${!s?'Add a song':fresh?'Paste lyrics for 《'+esc(s.title)+'》':'Edit 《'+esc(s.title)+'》'}</h2><p class="hint">${s&&fresh?'The vocabulary and notes already saved for this song stay unless your paste has its own. ':''}${s&&!fresh?'Edit the text below, or clear it and paste a new version. ':''}Paste your study notes. Put each lyric line on its own bold line (<b>**…**</b>), followed by labelled readings: <b>Jyutping:</b>, <b>Pinyin:</b>, <b>English:</b>. <b>## Section</b> headings, vocabulary tables and meaning notes are picked up too. Notes like the ones you already have work as they are.</p>
   <div class="meta3"><label>Title<input id="fT" value="${esc(s?s.title:'')}"></label><label>Artist<input id="fA" value="${esc(s?s.artist:'')}"></label><label>Language<select id="fL"><option value="yue">Cantonese</option><option value="cmn">Mandarin</option></select></label></div>
-  <textarea id="fS" spellcheck="false" aria-label="Song notes" placeholder="Paste your notes here">${esc(s?ser(s):'')}</textarea><p id="fSum" class="sum" aria-live="polite"></p>
+  <textarea id="fS" spellcheck="false" aria-label="Song notes" placeholder="Paste your notes here">${esc(s&&!fresh?ser(s):'')}</textarea><p id="fSum" class="sum" aria-live="polite"></p>
   <details><summary>Example of the format</summary><pre>${esc(EX)}</pre></details>
-  <div class="row"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="save">Save song</button></div>`);
-  $('#fL').value=s?s.lang:'yue';summarize();$('#fS').addEventListener('input',summarize);['#fT','#fA','#fL'].forEach(q=>$(q).addEventListener('input',()=>{autoMeta=false}))}
+  <div class="row">${s&&!fresh?'<button class="btn" data-act="clear" style="margin-right:auto">Clear text</button>':''}<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="save">Save song</button></div>`);
+  $('#fL').value=s?s.lang:'yue';$('#fS').focus();summarize();$('#fS').addEventListener('input',summarize);['#fT','#fA','#fL'].forEach(q=>$(q).addEventListener('input',()=>{autoMeta=false}))}
 function slug(t){let b=t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'song-'+Date.now().toString(36),id=b,i=2;while(state.songs.some(s=>s.id===id))id=b+'-'+i++;return id}
 function saveSong(){const p=parse($('#fS').value),t=$('#fT').value.trim()||p.title;if(!t){$('#fSum').textContent='Give the song a title first.';return}
   let s=editing?state.songs.find(x=>x.id===editing):state.songs.find(x=>x.title===t);
@@ -214,6 +219,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
   else if(a==='add')openEdit(null);
   else if(a==='edit')openEdit(cur);
   else if(a==='close')closeDlg();
+  else if(a==='clear'){$('#fS').value='';$('#fS').focus();summarize()}
   else if(a==='save')saveSong();
   else if(a==='del'){const s=state.songs.find(x=>x.id===cur);if(s)openDlg(`<h2 id="dlgT">Delete 《${esc(s.title)}》?</h2><p class="hint">This removes its lyrics, vocabulary and notes from your notebook.</p><div class="row"><button class="btn" data-act="close">Keep it</button><button class="btn pri" data-act="really-del">Delete</button></div>`)}
   else if(a==='really-del'){state.songs=state.songs.filter(x=>x.id!==cur);cur=state.songs[0]?state.songs[0].id:null;closeDlg();location.hash=cur||'';render();persist()}
