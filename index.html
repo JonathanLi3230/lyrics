@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Lyric Notebook</title><link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,600;0,700;1,400&family=Noto+Serif+SC:wght@500;700&display=swap"><style id="app">
+/* VOICE: a personal study notebook — warm, quiet, all attention on the words
+   IDEA: the folded lyric insert from a Cantopop CD, annotated in red and blue pen
+   PICTURE: the lyric sheet itself — big hanzi with readings stacked below or set above as ruby
+   COLOUR and TYPE: white paper and ink, seal red for Jyutping, cobalt for Pinyin; Noto Serif SC + Noto Sans
+   LAYOUT: red band, library column left, sheet right; stacks under 860px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131315);--ink:light-dark(#18181b,#ecebe7);--mut:light-dark(#64646b,#a5a5ac);--line:light-dark(#e6e3dd,#2c2c31);--paper:light-dark(#f5f3ef,#1b1b1f);--red:light-dark(#c4211b,#ff6f63);--blue:light-dark(#2347c5,#98acff);--band:#b81d17}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.top{background:var(--band);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px max(4vw,16px)}
+.brand{display:flex;align-items:center;gap:14px}.brand svg{width:54px;height:54px;flex:none}
+.top h1{margin:0;font:700 34px/1.05 "Noto Serif SC",serif}.top h1 span{font:600 16px "Noto Sans",sans-serif;opacity:.9;margin-left:8px}.top p{margin:4px 0 0;opacity:.88;font-size:14px}
+.btn{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;font-size:15px}
+.btn.light{background:#fff;color:#b81d17;border-color:#fff}.btn.pri{background:var(--red);border-color:var(--red);color:#fff}.btn.warn{color:var(--red)}
+.wrap{display:grid;grid-template-columns:290px minmax(0,1fr);max-width:1240px;margin:0 auto;min-height:75vh}
+.lib{border-right:1px solid var(--line);padding:20px 14px;background:var(--paper)}
+.lib input[type=search]{width:100%}
+#list{display:grid;gap:6px;margin-top:14px}
+.song{display:grid;gap:1px;padding:12px 14px;border-radius:12px;text-decoration:none;color:inherit;border:1.5px solid transparent}
+.song:hover{background:var(--bg)}.song.on{background:var(--bg);border-color:var(--red)}
+.song b{font:700 19px/1.25 "Noto Serif SC",serif}.song span,.song small{font-size:13px;color:var(--mut)}
+.libfoot{margin-top:16px;font-size:14px;color:var(--mut)}.link{background:none;border:0;padding:0 2px;min-height:44px;text-decoration:underline;color:var(--ink)}.status{margin:2px 0 0;font-size:13px}
+.empty{color:var(--mut);font-size:14px}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}.lib{border-right:0;border-bottom:1px solid var(--line)}#list{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}.song{flex:0 0 210px;scroll-snap-align:start;background:var(--bg)}}
+</style></head><body>
+<template id="shell">
+<header class="top"><div class="brand"><svg viewBox="0 0 54 54" aria-hidden="true"><rect x="2" y="2" width="50" height="50" rx="9" fill="#fff"/><rect x="7" y="7" width="40" height="40" rx="5" fill="none" stroke="#b81d17" stroke-width="2"/><text x="27" y="37.5" text-anchor="middle" font-family="Noto Serif SC,serif" font-weight="700" font-size="27" fill="#b81d17">歌</text></svg><div><h1>歌词本<span>My lyric notebook</span></h1><p>Mandarin and Cantonese songs, line by line</p></div></div><button class="btn light" data-act="add">+ Add a song</button></header>
+<div class="wrap"><aside class="lib"><input id="q" type="search" placeholder="Search titles, lyrics, English" aria-label="Search songs"><div id="list"></div><div class="libfoot"><button class="link" data-act="export">Back up</button> · <button class="link" data-act="import">Restore</button><p id="status" class="status"></p></div></aside>
+<main id="sheet" class="sheet"></main></div>
+<div id="ov" class="ov" hidden><div id="dlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"></div></div>
+<style>
+.sheet{padding:26px clamp(16px,4vw,48px) 72px}
+.songhead{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start;border-bottom:2px solid var(--ink);padding-bottom:16px}
+.meta{margin:0;color:var(--red);font-weight:600;font-size:14px}.songhead h2{margin:4px 0 8px;font:700 clamp(32px,5vw,48px)/1.05 "Noto Serif SC",serif;text-wrap:balance}
+.intro{margin:0 0 6px;max-width:65ch;color:var(--mut)}.acts{display:flex;gap:8px;flex-wrap:wrap}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);background:var(--bg)}
+@media(min-width:900px){.tools{position:sticky;top:0;z-index:2}}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-size:14px;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.jpc[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}.chip.pyc[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+.jump{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}.jump .link{font-size:14px}
+.sec h3{font:700 15px "Noto Sans",sans-serif;color:var(--red);margin:30px 0 2px}
+.ln{display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:0 12px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.ln .n{color:var(--mut);font-size:13px;text-align:right;padding-top:.7em}.rep .n::after{content:"↺";display:block;font-size:12px}
+.zh{margin:0;font:500 var(--zh,28px)/1.55 "Noto Serif SC",serif}.zh rt{font:600 .4em "Noto Sans",sans-serif;color:var(--red)}.zh.py-top rt{color:var(--blue)}
+.rd{margin:1px 0 0;font-size:16px}.jp{color:var(--red);font-weight:600}.py{color:var(--blue)}.sw{color:var(--mut)}.en{color:var(--mut);font-style:italic}
+.tag{display:inline-block;font:700 11px/1 "Noto Serif SC",serif;border:1px solid currentColor;border-radius:4px;padding:2px 3px;margin-right:8px;vertical-align:2px;font-style:normal}
+.adlib{margin:8px 0 8px 3.4em;color:var(--mut);font-style:italic}
+.test .ln{cursor:pointer}.veil,.zh rt{transition:filter .2s}.test .ln:not(.open) .veil,.test .ln:not(.open) rt{filter:blur(6px);user-select:none}
+.fold{width:100%;text-align:left;min-height:44px;padding:8px 14px;border:1.5px dashed var(--line);border-radius:10px;background:none;color:var(--mut);margin-top:6px}
+.emptyl{margin:26px 0;padding:30px 20px;border:2px dashed var(--line);border-radius:16px;text-align:center}.emptyl p{color:var(--mut);margin:6px auto 16px;max-width:52ch}
+.h{font:700 24px "Noto Serif SC",serif;margin:46px 0 10px}.h small{font:600 14px "Noto Sans",sans-serif;color:var(--mut);margin-left:6px}
+table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink);padding:8px}
+td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.w{font:500 20px/1.3 "Noto Serif SC",serif;white-space:nowrap}td.j{color:var(--red);font-weight:600}td.p{color:var(--blue)}
+.notes article{max-width:68ch}.notes h4{font:700 19px "Noto Serif SC",serif;margin:22px 0 6px}.notes h5{font:700 16px "Noto Serif SC",serif;margin:16px 0 4px}.notes p{margin:0 0 10px}
+.blank{text-align:center;padding:12vh 16px}.blank h2{font:700 32px "Noto Serif SC",serif;margin:0 0 8px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;font:600 13px "Noto Sans",sans-serif;color:var(--mut)}.stack td:empty{display:none}}
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:start center;padding:4vh 12px;overflow:auto;z-index:10}.ov[hidden]{display:none}
+.dlg{background:var(--bg);width:min(780px,100%);border-radius:18px;padding:clamp(18px,3vw,30px);box-shadow:0 20px 60px rgb(0 0 0/.3)}
+.dlg h2{margin:0 0 8px;font:700 28px/1.1 "Noto Serif SC",serif}.hint{color:var(--mut);margin:0 0 14px;font-size:15px}
+.meta3{display:grid;grid-template-columns:2fr 1.4fr 1fr;gap:10px}@media(max-width:600px){.meta3{grid-template-columns:1fr}}
+label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
+input,select,textarea{font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px;color:var(--ink)}
+textarea{width:100%;min-height:280px;margin-top:12px;font:14px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+.sum{min-height:1.5em;font-weight:600;color:var(--red);font-size:14px;margin:8px 0}.row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+details{font-size:14px}summary{cursor:pointer;min-height:32px}pre{background:var(--paper);padding:12px;border-radius:10px;overflow-x:auto;font-size:13px}
+</style>
+</template>
+<script type="application/json" id="data">{"saved":0,"songs":[
+{"id":"amani","title":"Amani","artist":"Beyond","lang":"yue","intro":["Amani is a Swahili word meaning peace (和平, hépíng).","An anti-war song inspired by the suffering of children affected by conflict, particularly in Africa. It combines Cantonese with Swahili to express a universal desire for peace, love, and freedom."],"sections":[],
+"vocab":[{"w":"主宰","jp":"zyu2 zoi2","py":"zhǔzǎi","en":"To rule; control"},{"w":"一切","jp":"jat1 cai3","py":"yīqiè","en":"Everything"},{"w":"真理","jp":"zan1 lei5","py":"zhēnlǐ","en":"Truth"},{"w":"遍布","jp":"pin3 bou3","py":"biànbù","en":"To spread throughout"},{"w":"一去不返","jp":"jat1 heoi3 bat1 faan1","py":"yī qù bù fǎn","en":"To leave and never return"},{"w":"烽烟","jp":"fung1 jin1","py":"fēngyān","en":"Smoke of war; warfare"},{"w":"掩盖","jp":"jim2 koi3","py":"yǎngài","en":"To cover; conceal"},{"w":"无助","jp":"mou4 zo6","py":"wúzhù","en":"Helpless"},{"w":"冰冻","jp":"bing1 dung3","py":"bīngdòng","en":"Frozen"},{"w":"天际","jp":"tin1 zai3","py":"tiānjì","en":"Horizon"},{"w":"悲愤","jp":"bei1 fan5","py":"bēifèn","en":"Grief and indignation"},{"w":"控诉","jp":"hung3 sou3","py":"kòngsù","en":"To denounce; accuse"},{"w":"战争","jp":"zin3 zang1","py":"zhànzhēng","en":"War"},{"w":"伤痛","jp":"soeng1 tung3","py":"shāngtòng","en":"Pain; suffering"},{"w":"儿童","jp":"ji4 tung4","py":"értóng","en":"Children"},{"w":"呼叫","jp":"fu1 giu3","py":"hūjiào","en":"To call out"},{"w":"惊慌","jp":"ging1 fong1","py":"jīnghuāng","en":"Panic; alarm"},{"w":"展翅","jp":"zin2 ci3","py":"zhǎnchì","en":"To spread one's wings"},{"w":"穿梭","jp":"cyun1 so1","py":"chuānsuō","en":"To move back and forth"},{"w":"觅","jp":"mik6","py":"mì","en":"To seek; search for"},{"w":"厄困","jp":"ak1 kwan3","py":"èkùn","en":"Hardship; adversity"},{"w":"愚昧","jp":"jyu4 mui6","py":"yúmèi","en":"Ignorance"},{"w":"偏见","jp":"pin1 gin3","py":"piānjiàn","en":"Prejudice; bias"},{"w":"争斗","jp":"zang1 dau3","py":"zhēngdòu","en":"Conflict; struggle"},{"w":"和平","jp":"wo4 ping4","py":"hépíng","en":"Peace"},{"w":"Amani","en":"Peace","x":"和平 (hépíng)"},{"w":"Nakupenda","en":"I love you","x":"我爱你 (wǒ ài nǐ)"},{"w":"Wewe","en":"You","x":"你 (nǐ)"},{"w":"Tunataka","en":"We want","x":"我们想要 (wǒmen xiǎng yào)"}],
+"notes":[{"h":"Overall meaning","text":["《Amani》是一首呼吁世界和平的歌曲。它通过描写战争中儿童的痛苦、无助的眼神和惊慌飞翔的鸟儿，表达了对战争的控诉。歌曲提醒我们，战争带来的伤害往往落在最无辜的人身上。只有放下偏见、仇恨和对权力的争夺，人类才能真正走向和平。","Amani is a song calling for world peace. Through images of suffering children, helpless eyes, and frightened birds searching for freedom, it condemns the devastation of war. The song reminds us that the consequences of war often fall upon the most innocent people. Only by overcoming prejudice, hatred, and struggles for power can humanity move toward genuine peace."]},{"h":"Life takeaway 人生感悟","text":["真正的和平不只是没有战争，更是人与人之间有理解、尊重和关爱。我们不能改变整个世界，但可以从自己做起，减少偏见，多一点同情，让和平从身边开始。","True peace is not merely the absence of war, but the presence of understanding, respect, and compassion between people. We may not be able to change the entire world, but we can begin with ourselves—reducing prejudice, showing more empathy, and allowing peace to begin in our own communities."]}]},
+{"id":"guanghui-suiyue","title":"光辉岁月","artist":"Beyond","lang":"yue","intro":["光辉岁月 (Guānghuī Suìyuè) — Glorious Years."],"sections":[],
+"vocab":[{"w":"钟声","jp":"zung1 seng1","py":"zhōngshēng","en":"Sound of bells"},{"w":"归家","jp":"gwai1 gaa1","py":"guījiā","en":"Return home"},{"w":"信号","jp":"seon3 hou6","py":"xìnhào","en":"Signal"},{"w":"仿佛","jp":"fong2 fat1","py":"fǎngfú","en":"As if; seemingly"},{"w":"唏嘘","jp":"hei1 heoi1","py":"xīxū","en":"Sighing with sorrow or regret"},{"w":"肌肤","jp":"gei1 fu1","py":"jīfū","en":"Skin"},{"w":"意义","jp":"ji3 ji6","py":"yìyì","en":"Meaning; significance"},{"w":"奉献","jp":"fung6 hin3","py":"fèngxiàn","en":"Devotion; dedication"},{"w":"肤色","jp":"fu1 sik1","py":"fūsè","en":"Skin color"},{"w":"斗争","jp":"dau3 zang1","py":"dòuzhēng","en":"Struggle; fight"},{"w":"拥有","jp":"jung2 jau5","py":"yōngyǒu","en":"To possess"},{"w":"失去","jp":"sat1 heoi3","py":"shīqù","en":"To lose"},{"w":"疲倦","jp":"pei4 gyun6","py":"píjuàn","en":"Weary; exhausted"},{"w":"期望","jp":"kei4 mong6","py":"qīwàng","en":"Hope; expectation"},{"w":"残留","jp":"caan4 lau4","py":"cánliú","en":"To remain; remnants"},{"w":"躯壳","jp":"keoi1 hok3","py":"qūqiào","en":"Physical body; bodily shell"},{"w":"迎接","jp":"jing4 zip3","py":"yíngjiē","en":"To welcome"},{"w":"光辉","jp":"gwong1 fai1","py":"guānghuī","en":"Radiance; glory"},{"w":"岁月","jp":"seoi3 jyut6","py":"suìyuè","en":"Passing years"},{"w":"抱紧","jp":"pou5 gan2","py":"bàojǐn","en":"To embrace tightly"},{"w":"彷徨","jp":"pong4 wong4","py":"pánghuáng","en":"To feel lost or uncertain"},{"w":"挣扎","jp":"zang1 zaat3","py":"zhēngzhá","en":"To struggle"},{"w":"界限","jp":"gaai3 haan6","py":"jièxiàn","en":"Boundary; dividing line"},{"w":"缤纷","jp":"ban1 fan1","py":"bīnfēn","en":"Colorful; diverse"},{"w":"色彩","jp":"sik1 coi2","py":"sècǎi","en":"Colors"}],
+"notes":[{"h":"Overall meaning","text":["这首歌歌颂了为了自由、平等和正义而奉献一生的人。即使经历无数困难，失去青春和自由，他们仍然相信自己的努力能够改变未来。真正的光辉不在于个人的财富或地位，而在于一个人为他人和社会所作出的贡献。","This song celebrates those who dedicate their lives to freedom, equality, and justice. Despite experiencing countless hardships and losing their youth and freedom, they continue to believe that their efforts can change the future. True glory lies not in personal wealth or status, but in the contributions one makes to others and society."]},{"h":"Life takeaway 人生感悟","text":["人生的光辉不在于你拥有多少，而在于你愿意为了自己的信念付出多少。即使身处风雨之中，也不要失去对未来的希望。","The glory of life is not measured by how much you possess, but by how much you are willing to sacrifice for your convictions. Even when surrounded by storms, never lose hope for the future."]}]},
+{"id":"hai-kuo-tian-kong","title":"海阔天空","artist":"Beyond","lang":"yue","intro":["海阔天空 (hǎi kuò tiān kōng) literally means the sea is vast and the sky is boundless. It conveys freedom, limitless possibilities, and the determination to pursue one's dreams."],"sections":[],
+"vocab":[{"w":"海阔天空","py":"hǎi kuò tiān kōng","en":"Boundless freedom; limitless possibilities"},{"w":"寒夜","py":"hányè","en":"Cold night"},{"w":"冷却","py":"lěngquè","en":"To cool down; grow cold"},{"w":"心窝","py":"xīnwō","en":"Heart; innermost feelings"},{"w":"影踪","py":"yǐngzōng","en":"Traces; whereabouts"},{"w":"冷眼","py":"lěngyǎn","en":"Cold, disapproving looks"},{"w":"嘲笑","py":"cháoxiào","en":"To mock; ridicule"},{"w":"理想","py":"lǐxiǎng","en":"Ideals; aspirations"},{"w":"一刹那","py":"yī chànà","en":"An instant; a fleeting moment"},{"w":"恍惚","py":"huǎnghū","en":"Dazed; distracted"},{"w":"若有所失","py":"ruò yǒu suǒ shī","en":"Feeling as though something is missing"},{"w":"不知不觉","py":"bù zhī bù jué","en":"Unknowingly; without realizing"},{"w":"不羁","py":"bùjī","en":"Unrestrained; free-spirited"},{"w":"放纵","py":"fàngzòng","en":"Uninhibited; indulgent"},{"w":"自由","py":"zìyóu","en":"Freedom"},{"w":"跌倒","py":"diēdǎo","en":"To fall; stumble"},{"w":"背弃","py":"bèiqì","en":"To abandon; betray"},{"w":"仍然","py":"réngrán","en":"Still; nevertheless"},{"w":"走遍","py":"zǒubiàn","en":"To travel throughout"}],
+"notes":[{"h":"Deeper interpretation","text":["The emotional core of 《海阔天空》 is the tension between freedom (自由) and sacrifice (牺牲). The singer recognizes that pursuing an unconventional life comes with loneliness, misunderstanding, and the possibility of failure.","即使前路充满困难，也不要轻易放弃自己的理想。真正的自由，是有勇气选择自己的人生。","Even when the road ahead is filled with difficulties, don't easily abandon your dreams. True freedom is having the courage to choose your own path in life."]}]},
+{"id":"you-ai-chang-cun","title":"友爱长存","artist":"","lang":"yue","intro":[],"sections":[],
+"vocab":[{"w":"沧桑","py":"cāngsāng","en":"Life's hardships and changes"},{"w":"变迁","py":"biànqiān","en":"Transformation over time"},{"w":"起跌","py":"qǐdiē","en":"Ups and downs"},{"w":"犹幸","py":"yóuxìng","en":"Fortunately, luckily"},{"w":"并肩","py":"bìngjiān","en":"Shoulder to shoulder"},{"w":"涌起","py":"yǒngqǐ","en":"To surge or well up"},{"w":"怀念","py":"huáiniàn","en":"To remember fondly, miss"},{"w":"铭记","py":"míngjì","en":"To engrave in memory"},{"w":"圆缺","py":"yuánquē","en":"Waxing and waning; completeness and loss"},{"w":"磨炼","py":"móliàn","en":"Trials that strengthen someone"},{"w":"不舍","py":"bùshě","en":"Reluctant to part"},{"w":"永存","py":"yǒngcún","en":"To endure forever"}],
+"notes":[{"h":"Overall meaning","text":["The song celebrates enduring friendship and love. Even as time passes, people change, and life brings happiness and hardship, the emotional bonds formed through shared experiences can remain unchanged."]}]}
+]}</script>
+<script id="app-js">{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SHELL=$('#shell').innerHTML,CSS=$('#app').textContent,JS=$('#app-js').textContent,FONTS=$('#fonts').outerHTML;
+document.body.insertAdjacentHTML('afterbegin',SHELL);
+const KEY='lyricbook.v1',PKEY='lyricbook.prefs',CJK=/[\u3400-\u9fff\uf900-\ufaff]/;
+let state=JSON.parse($('#data').textContent);
+try{const l=JSON.parse(localStorage.getItem(KEY)||'null');if(l&&Array.isArray(l.songs)&&l.saved>state.saved)state=l}catch(e){}
+let P={zh:1,jp:1,py:1,en:1,ruby:0,test:0,fold:0,size:28};
+try{Object.assign(P,JSON.parse(localStorage.getItem(PKEY)||'{}'))}catch(e){}
+let store=null,cur=null,editing=null,autoMeta=true;const openSec=new Set();
+const setStatus=t=>{$('#status').textContent=t};
+setStatus('Saved in this browser');
+if(window.claude&&claude.use)claude.use('artifact').then(a=>{if(a){store=a;setStatus('Changes are saved to this page')}}).catch(()=>{});
+const savePrefs=()=>{try{localStorage.setItem(PKEY,JSON.stringify(P))}catch(e){}};
+const applySize=()=>document.documentElement.style.setProperty('--zh',P.size+'px');
+
+/* ---------- parser: reads study notes in markdown-ish form ---------- */
+const strip=s=>s.replace(/\*\*/g,'').replace(/\\\*/g,'').replace(/^\*\s*(.*?)\s*\*$/,'$1').trim();
+const keyOf=l=>/jyut|粤/i.test(l)?'jp':/pin|拼/i.test(l)?'py':/swa/i.test(l)?'sw':'en';
+const NOTE=/vocab|词汇|interpret|meaning|takeaway|感悟|含义|message/i;
+function parse(text){
+  const o={title:'',artist:'',intro:[],sections:[],vocab:[],notes:[]};
+  let sec=null,cur=null,pend=null,mode='lyrics',note=null,tbl=null;
+  const newSec=n=>{sec={name:n,lines:[]};o.sections.push(sec);cur=null;pend=null};
+  for(const raw of String(text).replace(/\r/g,'').split('\n')){
+    const s=raw.trim();if(!s)continue;
+    const h=s.match(/^(#{1,6})\s*(.*)$/);
+    if(h){const lv=h[1].length,t=strip(h[2]);
+      if(lv===1&&!o.title&&mode==='lyrics'){const m=t.match(/《(.+?)》\s*(?:[—–-]+\s*(.*))?/);if(m){o.title=m[1].trim();o.artist=(m[2]||'').trim()}else{const p=t.split(/\s+[—–-]\s+/);o.title=p[0];o.artist=p[1]||''}if(/lyric|translation/i.test(o.artist))o.artist='';continue}
+      if(mode==='notes'||NOTE.test(t)){mode='notes';tbl=null;note={h:t,text:[],sub:lv>2};o.notes.push(note);continue}
+      newSec(t);continue}
+    if(mode==='notes'){
+      if(s.startsWith('|')){const c=s.replace(/^\||\|$/g,'').split('|').map(x=>strip(x.trim()));
+        if(c.every(x=>/^:?-+:?$/.test(x)))continue;
+        if(!tbl){tbl={w:0,jp:-1,py:-1,en:-1,x:-1};c.forEach((x,i)=>{if(!i)return;if(/jyut|粤拼/i.test(x))tbl.jp=i;else if(/pinyin|拼音/i.test(x))tbl.py=i;else if(/english|英文|meaning/i.test(x))tbl.en=i;else tbl.x=i});continue}
+        if(c[0])o.vocab.push({w:c[0],jp:c[tbl.jp]||'',py:c[tbl.py]||'',en:c[tbl.en]||'',x:c[tbl.x]||''});continue}
+      tbl=null;note.text.push(strip(s));continue}
+    const t=s.replace(/^[-•]\s+/,'');
+    const bold=t.match(/^\*\*([^*]+)\*\*$/);
+    if(bold&&!/^(jyutping|pinyin|english|swahili)\b/i.test(bold[1])){if(!sec)newSec('');cur={zh:bold[1].replace(/^\d+[.、]\s*/,'').trim()};sec.lines.push(cur);continue}
+    const p=strip(t),lab=p.match(/^(jyutping|pinyin|english|swahili|粤拼|拼音|英文)\s*[:：]?\s*(.*)$/i);
+    if(lab){const k=keyOf(lab[1]);if(lab[2]){if(cur)cur[k]=lab[2];pend=null}else pend=k;continue}
+    if(pend&&cur){cur[pend]=p;pend=null;continue}
+    if(/^\*[^*].*\*$/.test(t)&&o.sections.length){if(cur&&!cur.en)cur.en=p;else sec.lines.push({zh:p,adlib:true});continue}
+    if(!o.sections.length&&!/^(below|of course|here are|i have|i'll|i will)\b/i.test(p))o.intro.push(p);
+  }
+  o.sections=o.sections.filter(c=>c.lines.length);return o}
+function ser(s){const o=[`# 《${s.title}》${s.artist?' — '+s.artist:''}`,''];
+  s.intro.forEach(p=>o.push(p,''));
+  s.sections.forEach(c=>{o.push('## '+(c.name||'Lyrics'),'');c.lines.forEach(l=>{if(l.adlib){o.push(`*${l.zh}*`,'');return}o.push(`**${l.zh}**`);if(l.jp)o.push('Jyutping: '+l.jp);if(l.py)o.push('Pinyin: '+l.py);if(l.sw)o.push('Swahili: '+l.sw);if(l.en)o.push('English: '+l.en);o.push('')})});
+  if(s.vocab.length){o.push('## Vocabulary','','| Word | Jyutping | Pinyin | English | Also |','| - | - | - | - | - |');s.vocab.forEach(v=>o.push(`| ${v.w} | ${v.jp||''} | ${v.py||''} | ${v.en||''} | ${v.x||''} |`));o.push('')}
+  s.notes.filter(n=>n.text.length).forEach(n=>{o.push((n.sub?'### ':'## ')+n.h,'');n.text.forEach(p=>o.push(p,''))});
+  return o.join('\n')}
+
+/* ---------- rendering ---------- */
+const nLines=s=>s.sections.reduce((a,c)=>a+c.lines.filter(l=>!l.adlib).length,0);
+const hay=s=>[s.title,s.artist,...s.sections.flatMap(c=>c.lines.flatMap(l=>[l.zh,l.py,l.jp,l.en]))].join(' ').toLowerCase();
+function renderList(){const q=$('#q').value.trim().toLowerCase(),items=state.songs.filter(s=>!q||hay(s).includes(q));
+  $('#list').innerHTML=items.length?items.map(s=>{const n=nLines(s);return `<a class="song${s.id===cur?' on':''}" href="#${esc(s.id)}"><b>${esc(s.title)}</b><span>${esc(s.artist||'Artist not set')} · ${s.lang==='yue'?'粤语':'普通话'}</span><small>${n?n+' lines':'Lyrics not added yet'}</small></a>`}).join(''):'<p class="empty">No songs match.</p>'}
+function ruby(zh,rom){const tk=rom.split(/\s+/).map(t=>t.replace(/[^\p{L}\p{N}'’]/gu,'')).filter(Boolean),ch=[...zh];
+  if(tk.length!==ch.filter(c=>CJK.test(c)).length)return null;let i=0;return ch.map(c=>CJK.test(c)?`<ruby>${esc(c)}<rt>${esc(tk[i++])}</rt></ruby>`:esc(c)).join('')}
+function lineHTML(l,s,num,rep){
+  if(l.adlib)return `<p class="adlib">${esc(l.zh)}</p>`;
+  let zh=esc(l.zh),used='';
+  if(P.ruby&&P.zh&&CJK.test(l.zh))for(const k of s.lang==='yue'?['jp','py']:['py','jp']){if(l[k]&&P[k]){const r=ruby(l.zh,l[k]);if(r){zh=r;used=k;break}}}
+  const r=[];
+  if(P.zh)r.push(`<p class="zh${used?' '+used+'-top':''}">${zh}</p>`);
+  if(P.jp&&l.jp&&used!=='jp')r.push(`<p class="rd jp veil"><span class="tag">粤</span>${esc(l.jp)}</p>`);
+  if(P.py&&l.py&&used!=='py')r.push(`<p class="rd py veil"><span class="tag">普</span>${esc(l.py)}</p>`);
+  if(l.sw&&l.sw!==l.zh)r.push(`<p class="rd sw veil">${esc(l.sw)}</p>`);
+  if(P.en&&l.en)r.push(`<p class="rd en veil">${esc(l.en)}</p>`);
+  return `<div class="ln${rep?' rep':''}" data-act="reveal"><span class="n">${num}</span><div>${r.join('')}</div></div>`}
+function renderSheet(){const el=$('#sheet'),s=state.songs.find(x=>x.id===cur);el.classList.toggle('test',!!P.test);
+  if(!s){el.innerHTML='<div class="blank"><h2>Your notebook is empty</h2><p>Add a song by pasting your study notes.</p><button class="btn pri" data-act="add">+ Add a song</button></div>';return}
+  const seen=new Map();let n=0;
+  const hasJp=s.sections.some(c=>c.lines.some(l=>l.jp));
+  const secs=s.sections.map((c,ci)=>{let src=-1,all=true,k=0;const reps=c.lines.map(l=>{if(l.adlib)return false;k++;const key=l.zh.replace(/\s|[（(].*?[)）]/g,'');if(seen.has(key)){if(src<0)src=seen.get(key);return true}seen.set(key,ci);all=false;return true&&false});
+    if(P.fold&&all&&k&&!openSec.has(ci)){n+=k;return `<section class="sec"><h3>${esc(c.name||'Lyrics')}</h3><button class="fold" data-act="unfold" data-i="${ci}">Same lines as ${esc(s.sections[src].name||'earlier')} · ${k} lines — show</button></section>`}
+    return `<section class="sec"><h3>${esc(c.name||'Lyrics')}</h3>${c.lines.map((l,li)=>lineHTML(l,s,l.adlib?0:++n,reps[li])).join('')}</section>`}).join('');
+  const chip=(k,lb,cl)=>`<button class="chip ${cl||''}" aria-pressed="${!!P[k]}" data-act="pref" data-k="${k}">${lb}</button>`;
+  const vx=s.vocab.some(v=>v.x),vj=s.vocab.some(v=>v.jp);
+  const vocab=s.vocab.length?`<h3 class="h" id="t-vocab">Vocabulary<small>${s.vocab.length} words</small></h3><table class="stack"><thead><tr><th>Word</th>${vj?'<th>Jyutping</th>':''}<th>Pinyin</th><th>English</th>${vx?'<th>Also</th>':''}</tr></thead><tbody>${s.vocab.map(v=>`<tr><td class="w">${esc(v.w)}</td>${vj?`<td class="j">${esc(v.jp)}</td>`:''}<td class="p">${esc(v.py)}</td><td>${esc(v.en)}</td>${vx?`<td>${esc(v.x)}</td>`:''}</tr>`).join('')}</tbody></table>`:'';
+  const nts=s.notes.filter(x=>x.text.length);
+  const notes=nts.length?`<section class="notes"><h3 class="h" id="t-notes">Meaning and notes</h3><article>${nts.map(x=>`<${x.sub?'h5':'h4'}>${esc(x.h)}</${x.sub?'h5':'h4'}>${x.text.map(p=>`<p>${esc(p)}</p>`).join('')}`).join('')}</article></section>`:'';
+  el.innerHTML=`<div class="songhead"><div><p class="meta">${esc(s.artist||'Artist not set')} · ${s.lang==='yue'?'粤语 Cantonese':'普通话 Mandarin'}</p><h2>《${esc(s.title)}》</h2>${s.intro.map(p=>`<p class="intro">${esc(p)}</p>`).join('')}<div class="jump">${secs?'<button class="link" data-act="jump" data-t="t-lyrics">Lyrics</button>':''}${vocab?'<button class="link" data-act="jump" data-t="t-vocab">Vocabulary</button>':''}${notes?'<button class="link" data-act="jump" data-t="t-notes">Meaning</button>':''}</div></div><div class="acts"><button class="btn" data-act="edit">${secs?'Edit':'Paste lyrics'}</button><button class="btn warn" data-act="del">Delete</button></div></div>
+  ${secs?`<div class="tools" id="t-lyrics" role="toolbar" aria-label="Display options">${chip('zh','汉字')}${hasJp?chip('jp','Jyutping','jpc'):''}${chip('py','Pinyin','pyc')}${chip('en','English')}<span class="sep"></span>${chip('ruby','Readings over characters')}${chip('test','Test myself')}${chip('fold','Fold repeats')}<span class="sep"></span><button class="chip" data-act="size" data-d="-3" aria-label="Smaller characters">A−</button><button class="chip" data-act="size" data-d="3" aria-label="Larger characters">A+</button></div>${P.test?'<p class="intro" style="margin-top:10px">Readings and English are blurred. Tap a line to check yourself.</p>':''}${secs}`:`<div class="emptyl"><h3 class="h" style="margin:0">No lyrics yet</h3><p>Paste your study notes for this song, with each line followed by its Pinyin, Jyutping and English, and they'll show up here line by line.</p><button class="btn pri" data-act="edit">Paste lyrics</button></div>`}
+  ${vocab}${notes}`}
+function render(){renderList();renderSheet()}
+
+/* ---------- saving ---------- */
+const build=()=>`<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Lyric Notebook</title>${FONTS}<style id="app">${CSS}</style></head><body>\n<template id="shell">${SHELL}</template>\n<script type="application/json" id="data">${JSON.stringify(state).replace(/</g,'\\u003c')}<\/script>\n<script id="app-js">${JS}<\/script>\n</body></html>`;
+async function persist(){state.saved=Date.now();try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}
+  if(!store){setStatus('Saved in this browser only');return}
+  setStatus('Saving…');try{await store.publish(build())}catch(e){const c=String(e&&(e.code||e.message)||e);setStatus(/not_(granted|writer)/.test(c)?'Read-only copy — saved in this browser only':/conflict/.test(c)?'Another save won — reloading':'Could not save to the page — kept in this browser')}}
+
+/* ---------- dialogs ---------- */
+const EX=`# 《Song title》— Artist\n\n## Verse 1\n\n**我们一起唱歌**\nJyutping: ngo5 mun4 jat1 hei2 coeng3 go1\nPinyin: wǒ men yì qǐ chàng gē\nEnglish: We sing together.\n\n## Vocabulary\n\n| Chinese | Jyutping | Pinyin | English |\n| - | - | - | - |\n| 唱歌 | coeng3 go1 | chàng gē | To sing |\n\n## Overall meaning\n\nA paragraph about the song.`;
+function openDlg(h){$('#dlg').innerHTML=h;$('#ov').hidden=false;const f=$('#dlg').querySelector('textarea,input,button');if(f)f.focus()}
+function closeDlg(){$('#ov').hidden=true;editing=null}
+function summarize(){const p=parse($('#fS').value),n=p.sections.reduce((a,c)=>a+c.lines.length,0);
+  if(autoMeta){if(p.title)$('#fT').value=p.title;if(p.artist)$('#fA').value=p.artist;if(n)$('#fL').value=p.sections.some(c=>c.lines.some(l=>l.jp))?'yue':'cmn'}
+  $('#fSum').textContent=n||p.vocab.length||p.notes.length?`Found ${n} lines in ${p.sections.length} sections · ${p.vocab.length} vocabulary words · ${p.notes.filter(x=>x.text.length).length} notes`:'Nothing recognised yet — check the example below.'}
+function openEdit(id){editing=id;const s=id&&state.songs.find(x=>x.id===id);autoMeta=!s;
+  openDlg(`<h2 id="dlgT">${s?'Edit 《'+esc(s.title)+'》':'Add a song'}</h2><p class="hint">Paste your study notes. Put each lyric line on its own bold line (<b>**…**</b>), followed by labelled readings: <b>Jyutping:</b>, <b>Pinyin:</b>, <b>English:</b>. <b>## Section</b> headings, vocabulary tables and meaning notes are picked up too. Notes like the ones you already have work as they are.</p>
+  <div class="meta3"><label>Title<input id="fT" value="${esc(s?s.title:'')}"></label><label>Artist<input id="fA" value="${esc(s?s.artist:'')}"></label><label>Language<select id="fL"><option value="yue">Cantonese</option><option value="cmn">Mandarin</option></select></label></div>
+  <textarea id="fS" spellcheck="false" aria-label="Song notes" placeholder="Paste your notes here">${esc(s?ser(s):'')}</textarea><p id="fSum" class="sum" aria-live="polite"></p>
+  <details><summary>Example of the format</summary><pre>${esc(EX)}</pre></details>
+  <div class="row"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="save">Save song</button></div>`);
+  $('#fL').value=s?s.lang:'yue';summarize();$('#fS').addEventListener('input',summarize);['#fT','#fA','#fL'].forEach(q=>$(q).addEventListener('input',()=>{autoMeta=false}))}
+function slug(t){let b=t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'song-'+Date.now().toString(36),id=b,i=2;while(state.songs.some(s=>s.id===id))id=b+'-'+i++;return id}
+function saveSong(){const p=parse($('#fS').value),t=$('#fT').value.trim()||p.title;if(!t){$('#fSum').textContent='Give the song a title first.';return}
+  let s=editing?state.songs.find(x=>x.id===editing):state.songs.find(x=>x.title===t);
+  if(!s){s={id:slug(t),title:t,artist:'',lang:'yue',intro:[],sections:[],vocab:[],notes:[]};state.songs.push(s)}
+  s.title=t;s.artist=$('#fA').value.trim();s.lang=$('#fL').value;
+  if(p.sections.length)s.sections=p.sections;if(p.vocab.length)s.vocab=p.vocab;if(p.notes.length)s.notes=p.notes;if(p.intro.length)s.intro=p.intro;
+  cur=s.id;closeDlg();if(location.hash.slice(1)!==s.id)location.hash=s.id;render();persist()}
+function copyFrom(id){const ta=$(id);navigator.clipboard.writeText(ta.value).then(()=>{$('#cpy').textContent='Copied'},()=>{ta.select();$('#cpy').textContent='Press Ctrl/⌘+C'})}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+  if(a==='pref'){P[b.dataset.k]=P[b.dataset.k]?0:1;savePrefs();renderSheet()}
+  else if(a==='size'){P.size=Math.max(18,Math.min(48,P.size+Number(b.dataset.d)));savePrefs();applySize()}
+  else if(a==='reveal'){if(P.test)b.classList.toggle('open')}
+  else if(a==='unfold'){openSec.add(Number(b.dataset.i));renderSheet()}
+  else if(a==='jump'){const t=document.getElementById(b.dataset.t);if(t)t.scrollIntoView({behavior:'smooth',block:'start'})}
+  else if(a==='add')openEdit(null);
+  else if(a==='edit')openEdit(cur);
+  else if(a==='close')closeDlg();
+  else if(a==='save')saveSong();
+  else if(a==='del'){const s=state.songs.find(x=>x.id===cur);if(s)openDlg(`<h2 id="dlgT">Delete 《${esc(s.title)}》?</h2><p class="hint">This removes its lyrics, vocabulary and notes from your notebook.</p><div class="row"><button class="btn" data-act="close">Keep it</button><button class="btn pri" data-act="really-del">Delete</button></div>`)}
+  else if(a==='really-del'){state.songs=state.songs.filter(x=>x.id!==cur);cur=state.songs[0]?state.songs[0].id:null;closeDlg();location.hash=cur||'';render();persist()}
+  else if(a==='export')openDlg(`<h2 id="dlgT">Back up your notebook</h2><p class="hint">Copy this text and keep it somewhere safe. Paste it into Restore to bring everything back.</p><textarea id="bx" readonly aria-label="Backup data">${esc(JSON.stringify(state))}</textarea><div class="row"><button class="btn" data-act="close">Close</button><button class="btn pri" id="cpy" data-act="copy">Copy</button></div>`);
+  else if(a==='copy')copyFrom('#bx');
+  else if(a==='import')openDlg(`<h2 id="dlgT">Restore from a backup</h2><p class="hint">Paste backup text. Songs in it replace songs with the same name; your other songs stay.</p><textarea id="ix" aria-label="Backup text"></textarea><p id="isum" class="sum"></p><div class="row"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="do-import">Restore</button></div>`);
+  else if(a==='do-import'){try{const d=JSON.parse($('#ix').value),list=Array.isArray(d)?d:d.songs;if(!Array.isArray(list)||!list.every(s=>s&&typeof s.title==='string'&&Array.isArray(s.sections)))throw 0;
+      list.forEach(s=>{const x={id:String(s.id||slug(s.title)),title:s.title,artist:String(s.artist||''),lang:s.lang==='cmn'?'cmn':'yue',intro:s.intro||[],sections:s.sections,vocab:s.vocab||[],notes:s.notes||[]};const i=state.songs.findIndex(y=>y.id===x.id);if(i>=0)state.songs[i]=x;else state.songs.push(x)});
+      closeDlg();render();persist()}catch(err){$('#isum').textContent='That doesn\u2019t look like a notebook backup.'}}
+});
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')closeDlg()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeDlg()});
+$('#q').addEventListener('input',renderList);
+window.addEventListener('hashchange',()=>{const h=decodeURIComponent(location.hash.slice(1));if(state.songs.some(s=>s.id===h)){cur=h;openSec.clear();render();if(innerWidth<860)$('#sheet').scrollIntoView({block:'start'})}});
+const h0=decodeURIComponent(location.hash.slice(1));cur=state.songs.some(s=>s.id===h0)?h0:(state.songs[0]?state.songs[0].id:null);
+applySize();render();
+}</script>
+</body></html>
